@@ -41,6 +41,26 @@ namespace DreamForge.World
         };
     }
 
+    /// <summary>What the player carries; kept across levels. Item numbers are OBJECTS.DAT indices.</summary>
+    public sealed class Inventory
+    {
+        readonly List<int> items = new List<int>();
+        public IReadOnlyList<int> Items => items;
+        public void Add(int item) => items.Add(item);
+        public bool Has(int item) => items.Contains(item);
+    }
+
+    /// <summary>An item lying in the level (from the level's item spawns).</summary>
+    public sealed class WorldItem
+    {
+        public int Type;
+        /// <summary>Position in grid units (cell + u16 fraction / 65536).</summary>
+        public Vector2 Position;
+        public bool Taken;
+        /// <summary>Set by the loader: the item's sprite, hidden when taken.</summary>
+        public GameObject Sprite;
+    }
+
     public sealed class LevelPlay
     {
         /// <summary>Documented: target level 99 in M is the world map (not implemented).</summary>
@@ -54,12 +74,34 @@ namespace DreamForge.World
         public event Action<ExitTarget> ExitTaken;
         /// <summary>Each message as it happens (the on-screen log listens).</summary>
         public event Action<string> Said;
+        /// <summary>Raised when the player picks an item up.</summary>
+        public event Action<WorldItem> ItemTaken;
+
+        readonly Inventory inventory;
+        readonly ItemTypes itemTypes;
+        readonly List<WorldItem> items = new List<WorldItem>();
+        public IReadOnlyList<WorldItem> Items => items;
+        /// <summary>Item spawns at an NPC's exact position: carried by that NPC (documented), not lying about.</summary>
+        public int CarriedItems { get; private set; }
         /// <summary>Everything that happened, newest last (also sent to the console with a [PLAY] prefix).</summary>
         public readonly List<string> Log = new List<string>();
 
-        public LevelPlay(Level level)
+        public LevelPlay(Level level, Inventory inventory = null, ItemTypes itemTypes = null)
         {
             lv = level;
+            this.inventory = inventory ?? new Inventory();
+            this.itemTypes = itemTypes;
+            var npcAt = new HashSet<(int, int, int, int)>();
+            foreach (var n in lv.NpcSpawns ?? Array.Empty<Spawn>()) npcAt.Add((n.X, n.XFraction, n.Y, n.YFraction));
+            foreach (var sp in lv.ItemSpawns ?? Array.Empty<Spawn>())
+            {
+                if (npcAt.Contains((sp.X, sp.XFraction, sp.Y, sp.YFraction))) { CarriedItems++; continue; }
+                items.Add(new WorldItem
+                {
+                    Type = sp.Type,
+                    Position = new Vector2(sp.X + sp.XFraction / 65536f, sp.Y + sp.YFraction / 65536f),
+                });
+            }
             foreach (var r in lv.Records)
             {
                 var c = new Vector2Int(r.X, r.Y);
@@ -153,7 +195,15 @@ namespace DreamForge.World
                 }
                 if (r.Kind == RecordKind.Lock && r.Enabled)
                 {
-                    Say($"lock ({c.x}, {c.y}) needs item {r.Arg6}; no inventory yet");
+                    // INFERRED from data, not in docs: the lock's key item (0x06) is an OBJECTS.DAT index (all
+                    // 11 key values in M are kind-12 "... KEY" items, 10 of them spawned near their locks).
+                    // NOT FROM DATA: the key is kept, and each use with it runs the lock's list (a toggle).
+                    if (inventory.Has(r.Arg6))
+                    {
+                        Say($"unlocked ({c.x}, {c.y}) with the {ItemName(r.Arg6)}");
+                        if (r.Trigger >= 0) RunList(r.Trigger, $"lock ({c.x}, {c.y})");
+                    }
+                    else Say($"locked: needs the {ItemName(r.Arg6)} (item {r.Arg6})");
                     return true;
                 }
                 if (r.Kind == RecordKind.Examine)
@@ -164,6 +214,36 @@ namespace DreamForge.World
             }
             return false;
         }
+
+        // ---- items ----
+
+        /// <summary>
+        /// NOT FROM DATA (the level data has no pickup rule; saves keep an "item on the cursor", which suggests
+        /// the game picks items up with the mouse): E picks up the nearest item within <paramref name="reach"/>
+        /// cells that is in front of the player, or right at their feet. Returns null if there is none.
+        /// </summary>
+        public WorldItem PickUp(Vector2 gridPos, Vector2 gridForward, float reach)
+        {
+            WorldItem best = null;
+            float bestD = float.MaxValue;
+            foreach (var it in items)
+            {
+                if (it.Taken) continue;
+                Vector2 d = it.Position - gridPos;
+                float dist = d.magnitude;
+                if (dist > reach) continue;
+                if (dist > 0.35f && Vector2.Dot(d / dist, gridForward.normalized) < 0.5f) continue;
+                if (dist < bestD) { bestD = dist; best = it; }
+            }
+            if (best == null) return null;
+            best.Taken = true;
+            inventory.Add(best.Type);
+            Say($"picked up the {ItemName(best.Type)} (item {best.Type})");
+            ItemTaken?.Invoke(best);
+            return best;
+        }
+
+        string ItemName(int type) => itemTypes != null ? itemTypes.Name(type).ToLowerInvariant() : $"item {type}";
 
         // ---- trigger lists ----
 

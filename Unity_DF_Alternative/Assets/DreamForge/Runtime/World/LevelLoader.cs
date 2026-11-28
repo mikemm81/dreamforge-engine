@@ -60,6 +60,18 @@ namespace DreamForge.World
         [NonSerialized] ResFile res4;
         [NonSerialized] Palette palette;
         [NonSerialized] GameInit init;
+        [NonSerialized] ResFile res3;
+        [NonSerialized] ItemTypes itemTypes;
+        [NonSerialized] LevelTextureCache spriteCache;
+        readonly Inventory inventory = new Inventory();
+
+        /// <summary>
+        /// INFERRED from data, not in docs: item and object shapes stand on row 127 of the 192-row shape space
+        /// (the lowest drawn row of 203 of 248 item shapes in M; NPC shapes stand on row 191).
+        /// </summary>
+        const int ItemFloorRow = 127;
+        /// <summary>NOT FROM DATA: how far in front of the player (in cells) E reaches for an item.</summary>
+        const float ItemReach = 1.0f;
         [NonSerialized] Level parsedLevel;
         [NonSerialized] LevelTextures levelTextures;
         [NonSerialized] LevelTextureCache textureCache;
@@ -96,6 +108,9 @@ namespace DreamForge.World
         public FirstPersonController Player => player;
         /// <summary>The level now loaded (exits change it; the serialized start level stays as it is).</summary>
         public int CurrentLevel => currentLevel;
+        /// <summary>Items carried, kept across levels.</summary>
+        public Inventory Inventory => inventory;
+        public ItemTypes ItemTypes => itemTypes;
         public Vector2Int PlayerCell => playerCell;
 
         // Everything is set up in Awake, before the first frame is rendered, so the scene (which holds no
@@ -153,8 +168,9 @@ namespace DreamForge.World
             var ignored = new List<string>();
             doorCells = LevelPlay.DoorCells(parsedLevel, ignored);
             foreach (var w in ignored) Debug.LogWarning($"[WALK] level {number}: {w}");
-            play = new LevelPlay(parsedLevel);
+            play = new LevelPlay(parsedLevel, inventory, itemTypes);
             play.ExitTaken += t => pendingExit = t;
+            play.ItemTaken += it => { if (it.Sprite != null) it.Sprite.SetActive(false); };
             play.Said += screenLog.Add;
             pendingExit = null;
             Build();
@@ -196,6 +212,12 @@ namespace DreamForge.World
                     init = GameInit.Open(initPath);
                     foreach (var w in init.Warnings) Debug.LogWarning($"[WALK] INIT: {w}");
                 }
+                string res3Path = DataPaths.Resolve(game, "RES3", localFolderOverride, out string e4);
+                string objectsPath = DataPaths.Resolve(game, "OBJECTS.DAT", localFolderOverride, out string e5);
+                if (res3Path != null && palette != null) res3 = ResFile.Open(res3Path);
+                else Debug.LogWarning($"[WALK] no item sprites: {e4 ?? "no palette"}");
+                if (objectsPath != null) itemTypes = ItemTypes.Open(objectsPath);
+                else Debug.LogWarning($"[WALK] no item names: {e5}");
             }
             catch (Exception ex)
             {
@@ -205,6 +227,7 @@ namespace DreamForge.World
                 init = null;
             }
             textureCache = new LevelTextureCache(res4, palette, material);
+            spriteCache = res3 != null ? new LevelTextureCache(res3, palette, material) : null;
         }
 
         void Update()
@@ -228,6 +251,8 @@ namespace DreamForge.World
             foreach (var m in doorMeshes) if (m != null) Destroy(m);
             if (overlayMesh != null) Destroy(overlayMesh);
             textureCache?.Dispose();
+            spriteCache?.Dispose();
+            if (itemQuad != null) Destroy(itemQuad);
         }
 
         // ---- geometry ----
@@ -259,6 +284,7 @@ namespace DreamForge.World
             Part("WallTops", meshes.WallTops, collide: false);   // only visible from above
             BuildDoors(settings);
             BuildOverlays(settings);
+            BuildItems(settings);
             PlaceTopDownCamera();
 
             if (IsTextured)
@@ -267,6 +293,47 @@ namespace DreamForge.World
                 foreach (var w in textureCache.Warnings.Distinct()) Debug.LogWarning($"[WALK] level {currentLevel}: {w}");
                 textureCache.Warnings.Clear();
             }
+        }
+
+        Mesh itemQuad;
+
+        /// <summary>
+        /// Items lying in the level, as sprites that turn to face the camera: the item type's shape (view 0) from
+        /// RES3, at one texel per wall texel, standing on <see cref="ItemFloorRow"/>.
+        /// </summary>
+        void BuildItems(LevelGeometrySettings settings)
+        {
+            if (spriteCache == null || init == null || itemTypes == null) return;
+            if (itemQuad == null)
+            {
+                // Unit quad, 64 x 192 texels: x -0.5..0.5, y so that texel row ItemFloorRow ends at 0.
+                float bottom = -(WallTexture.WallHeight - 1 - ItemFloorRow) / (float)WallTexture.WallHeight;
+                itemQuad = new Mesh { name = "Item quad", hideFlags = HideFlags.DontSave };
+                itemQuad.SetVertices(new[] { new Vector3(-0.5f, bottom, 0), new Vector3(0.5f, bottom, 0),
+                                             new Vector3(0.5f, bottom + 1, 0), new Vector3(-0.5f, bottom + 1, 0) });
+                itemQuad.SetUVs(0, new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) });
+                itemQuad.SetColors(new[] { Color.white, Color.white, Color.white, Color.white });
+                itemQuad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+                itemQuad.RecalculateBounds();
+            }
+            int shown = 0, noShape = 0;
+            foreach (var it in play.Items)
+            {
+                if (it.Taken) continue;
+                var type = itemTypes[it.Type];
+                int entry = type == null ? -1 : init.ItemShapeBase + type.ShapeBase;
+                if (entry < 0 || entry >= res3.Entries.Count || !spriteCache.IsMasked(entry)) { noShape++; continue; }
+                var go = new GameObject($"Item {it.Type} {type.Name}");
+                go.transform.SetParent(root.transform, false);
+                go.transform.localPosition = LevelGeometryBuilder.GridToWorld(it.Position.x, it.Position.y, cellSize);
+                go.transform.localScale = new Vector3(cellSize / 2f, rowHeight, 1f);   // 64 texels wide, 192 high
+                go.AddComponent<MeshFilter>().sharedMesh = itemQuad;
+                go.AddComponent<MeshRenderer>().sharedMaterial = spriteCache.Material(entry);
+                go.AddComponent<Billboard>();
+                it.Sprite = go;
+                shown++;
+            }
+            if (noShape > 0) Debug.LogWarning($"[WALK] level {currentLevel}: {noShape} item(s) without a drawable shape");
         }
 
         /// <summary>Switch and lock pictures on their wall faces (textured mode only).</summary>
@@ -438,18 +505,22 @@ namespace DreamForge.World
         /// <summary>Uses the wall face the player looks at, if it is within reach (E).</summary>
         public bool UseFacing()
         {
+            // A wall in reach first (switches, locks, examine spots), then an item in front of the player.
             var eye = player.Eye.transform;
-            if (!Physics.Raycast(eye.position, eye.forward, out var hit, cellSize * 1.25f)) return false;
-            if (Mathf.Abs(hit.normal.y) > 0.5f) return false;
-            var c = WorldToCell(hit.point - hit.normal * 0.05f);
-            int face = LevelTextures.FaceTowards(Mathf.RoundToInt(hit.normal.x), Mathf.RoundToInt(hit.normal.z));
-            bool used = play.Use(c, face);
-            if (!used)
+            string wall = null;
+            if (Physics.Raycast(eye.position, eye.forward, out var hit, cellSize * 1.25f) && Mathf.Abs(hit.normal.y) <= 0.5f)
             {
-                Debug.Log($"[PLAY] nothing to use on wall ({c.x}, {c.y}) face {face}");
-                screenLog.Add($"nothing to use on wall ({c.x}, {c.y})");
+                var c = WorldToCell(hit.point - hit.normal * 0.05f);
+                int face = LevelTextures.FaceTowards(Mathf.RoundToInt(hit.normal.x), Mathf.RoundToInt(hit.normal.z));
+                if (play.Use(c, face)) return true;
+                wall = $"wall ({c.x}, {c.y}) face {face}";
             }
-            return used;
+            var p = player.transform.position / cellSize;
+            var f = player.transform.forward;
+            if (play.PickUp(new Vector2(p.x, p.z), new Vector2(f.x, f.z), ItemReach) != null) return true;
+            Debug.Log($"[PLAY] nothing to use{(wall != null ? " on " + wall : "")}");
+            screenLog.Add("nothing to use here");
+            return false;
         }
 
         // ---- helpers ----
@@ -521,8 +592,9 @@ namespace DreamForge.World
             }
             else
                 sb.Append($"  debug colours; ceiling: {(h.CeilingTile == -1 ? "sky (grey)" : "tile " + h.CeilingTile)}\n");
-            sb.Append($"  spawn cell ({spawn.x}, {spawn.y}); doors {meshes.DoorCells}\n");
-            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches), L on-screen log, Tab top-down view, Esc release\n");
+            sb.Append($"  spawn cell ({spawn.x}, {spawn.y}); doors {meshes.DoorCells}; items lying {play.Items.Count} " +
+                      $"(carried by NPCs {play.CarriedItems}); inventory {inventory.Items.Count}\n");
+            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches, locks) or pick up an item, L on-screen log, Tab top-down view, Esc release\n");
             sb.Append("  wall-type legend (map char, index, debug RGB, cells):");
             foreach (var kv in meshes.WallTypeCells)
                 sb.Append($"\n    {LevelReport.WallTypeChars[kv.Key]}  {kv.Key,2}  #{DebugPalette.Hex(DebugPalette.WallType(kv.Key))}  {kv.Value}");
