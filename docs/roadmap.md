@@ -12,6 +12,8 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 6. Floor and ceiling under wall cells with a masked face (no more black sliver through level 0's broken palisade)
 7. Doors, floor triggers, wall switches (E) and exits between levels, driven by the levels' trigger lists; walked through on levels 1 and 18
 8. Wall overlays: switch and lock pictures (892 drawn across M), pixel-checked on levels 1 and 18
+9. On-screen play log (L)
+10. Spot check: one level per wall set (0, 40, 18, 47, 36, 9, 33, 21, 49, 42, 30, 44, 14, 45 for sets 0–13), rendered from the spawn. All 14 look coherent with no placeholder quads. Level 45's lower right (x 6–13, y 6–13) is open up to the map edge, so the dark map-edge debug faces show there.
 
 ## Next
 
@@ -21,3 +23,4 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 - **Locks and items.** Locks need their key item (0x06) and there is no inventory yet; walking in M needs pick-up and an inventory before locked doors open.
 - **Other trigger operations.** Effects, set wall, sound, music, text, plot flags, cutscenes, events and NPC spawns are logged but not run.
 - **World map.** Exits to level 99 (the world map) are logged and ignored.
+- **Map edges.** Some levels (for example 45) are open up to the edge of the grid, where we draw dark debug faces. What the game shows there is unknown (sky, nothing, or unreachable).
