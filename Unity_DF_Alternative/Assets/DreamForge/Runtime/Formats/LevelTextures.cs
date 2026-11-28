@@ -107,6 +107,14 @@ namespace DreamForge.Formats
             return r;
         }
 
+        /// <summary>RES4 entry of column shape <paramref name="number"/> of the wall set (a wall overlay), or -1.</summary>
+        public int ShapeEntry(int number)
+        {
+            int entry = setStart + number;
+            if (!hasSet || number < 0 || entry >= setEnd || entry >= res.Entries.Count || !IsShape(res.Entries[entry])) return -1;
+            return entry;
+        }
+
         /// <summary>True when any half-row of any face of the wall type is a column shape (a masked, see-through wall).</summary>
         public bool HasShapeFace(int wallType)
         {

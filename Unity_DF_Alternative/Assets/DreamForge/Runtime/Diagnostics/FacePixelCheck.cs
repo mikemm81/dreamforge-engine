@@ -32,6 +32,8 @@ namespace DreamForge.Diagnostics
             public int expectLeft, expectRight;
             [Tooltip("Expected texture numbers, upper row (two-row levels); -1 = not checked.")]
             public int expectUpperLeft, expectUpperRight;
+            [Tooltip("Expected number of wall overlays (switch or lock pictures) on the face.")]
+            public int expectOverlays;
         }
 
         [Serializable]
@@ -54,6 +56,11 @@ namespace DreamForge.Diagnostics
             new Face { level = 1, name = "shelves right",           wall = new Vector2Int(5, 0), from = new Vector2Int(5, 1), expectLeft = 30, expectRight = 31, expectUpperLeft = -1, expectUpperRight = -1 },
             new Face { level = 1, name = "cell (5,6) from inside",  wall = new Vector2Int(5, 6), from = new Vector2Int(5, 5), expectLeft = 19, expectRight = 15, expectUpperLeft = -1, expectUpperRight = -1 },
             new Face { level = 1, name = "cell (5,6) from outside", wall = new Vector2Int(5, 6), from = new Vector2Int(5, 7), expectLeft = 16, expectRight = 19, expectUpperLeft = -1, expectUpperRight = -1 },
+            new Face { level = 1, name = "dart board (11,5)",       wall = new Vector2Int(11, 5), from = new Vector2Int(10, 5), expectLeft = 16, expectRight = 15, expectUpperLeft = -1, expectUpperRight = -1, expectOverlays = 1 },
+            new Face { level = 1, name = "banner (2,2)",            wall = new Vector2Int(2, 2), from = new Vector2Int(3, 2), expectLeft = 15, expectRight = 19, expectUpperLeft = -1, expectUpperRight = -1, expectOverlays = 1 },
+            new Face { level = 1, name = "banner (6,1)",            wall = new Vector2Int(6, 1), from = new Vector2Int(6, 2), expectLeft = 15, expectRight = 16, expectUpperLeft = -1, expectUpperRight = -1, expectOverlays = 1 },
+            new Face { level = 18, name = "switch (0,15)",          wall = new Vector2Int(0, 15), from = new Vector2Int(1, 15), expectLeft = 0, expectRight = 3, expectUpperLeft = -1, expectUpperRight = -1, expectOverlays = 1 },
+            new Face { level = 18, name = "switch (35,4)",          wall = new Vector2Int(35, 4), from = new Vector2Int(34, 4), expectLeft = 1, expectRight = 4, expectUpperLeft = -1, expectUpperRight = -1, expectOverlays = 1 },
             new Face { level = 0, name = "two-row walls (1,0)",     wall = new Vector2Int(1, 0), from = new Vector2Int(1, 1), expectLeft = 74, expectRight = 75, expectUpperLeft = 73, expectUpperRight = 76 },
             new Face { level = 0, name = "masked two-row (2,2)",    wall = new Vector2Int(2, 2), from = new Vector2Int(1, 2), expectLeft = 55, expectRight = 54, expectUpperLeft = 61, expectUpperRight = 60 },
             new Face { level = 0, name = "heavily masked (65,62)",  wall = new Vector2Int(65, 62), from = new Vector2Int(64, 62), expectLeft = 63, expectRight = 64, expectUpperLeft = 60, expectUpperRight = 61 },
@@ -151,6 +158,27 @@ namespace DreamForge.Diagnostics
                     }
                 }
 
+                // Overlays: switch and lock records on this wall and face, composited over their half-row
+                // (shape decoded here; row and half from the record's position byte, see WallOverlays).
+                int overlayCount = 0;
+                foreach (var rec in lv.Records)
+                {
+                    if (!WallOverlays.IsOverlayKind(rec.Kind) || rec.X != f.wall.x || rec.Y != f.wall.y || rec.Face != face) continue;
+                    int oEntry = loader.Textures.ShapeEntry(rec.Overlay);
+                    int oRow = WallOverlays.Row(rec.Row), oHalf = WallOverlays.Half(rec.Row);
+                    if (oEntry < 0 || oRow >= rows) continue;
+                    overlayCount++;
+                    byte[] o = HalfImage(res, oEntry, pal, out _);
+                    int oy0 = (rows - 1 - oRow) * RowTexels;
+                    for (int y = 0; y < RowTexels; y++)
+                    for (int x = 0; x < 64; x++)
+                    {
+                        int si = (y * 64 + x) * 4;
+                        if (o[si + 3] == 0) continue;
+                        Buffer.BlockCopy(o, si, expected, ((oy0 + y) * w + oHalf * 64 + x) * 4, 4);
+                    }
+                }
+
                 Vector3 forward = LevelGeometryBuilder.GridDir(dx, dy);
                 Vector3 centre = LevelGeometryBuilder.GridToWorld(f.from.x + 0.5f + dx * 0.5f, f.from.y + 0.5f + dy * 0.5f,
                                                                   cell, rows * row / 2f);
@@ -162,13 +190,14 @@ namespace DreamForge.Diagnostics
                 bool upperChecked = rows == 2 && f.expectUpperLeft >= 0;
                 bool numbersOk = nl == f.expectLeft && nr == f.expectRight &&
                                  (!upperChecked || (ul == f.expectUpperLeft && ur == f.expectUpperRight));
-                bool ok = numbersOk && resolved && diff == 0;
+                bool ok = numbersOk && resolved && diff == 0 && overlayCount == f.expectOverlays;
                 if (ok) pass++; else fail++;
                 string file = $"{Slug(f.name)}.png";
                 File.WriteAllBytes(Path.Combine(outDir, file), SideBySide(got, expected, w, h));
                 string numbers = $"lower {nl}|{nr} (expected {f.expectLeft}|{f.expectRight})" +
                                  (upperChecked ? $", upper {ul}|{ur} (expected {f.expectUpperLeft}|{f.expectUpperRight})" : "");
-                string mask = maskedHalves > 0 ? $", {maskedHalves} masked half(s) with {cutOut} cut-out pixels" : "";
+                string mask = (maskedHalves > 0 ? $", {maskedHalves} masked half(s) with {cutOut} cut-out pixels" : "") +
+                              (overlayCount + f.expectOverlays > 0 ? $", {overlayCount} overlay(s) (expected {f.expectOverlays})" : "");
                 sb.Append($"  {(ok ? "PASS" : "FAIL")} {f.name}: wall ({f.wall.x},{f.wall.y}) type {type} face {face}, " +
                           $"{numbers}, {w}x{h} px{mask}, " +
                           (diff == 0 ? "pixel-identical" : $"{diff} pixels differ (max channel delta {maxDelta}, first at x={firstAt % w} y={firstAt / w})") +

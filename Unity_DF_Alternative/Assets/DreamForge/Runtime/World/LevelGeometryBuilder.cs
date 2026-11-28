@@ -179,6 +179,29 @@ namespace DreamForge.World
             return placeholders;
         }
 
+        /// <summary>How far an overlay sits in front of its wall face, as a fraction of the cell size (no z-fighting).</summary>
+        public const float OverlayLift = 0.002f;
+
+        /// <summary>Wall overlays (switch and lock pictures): one masked quad per overlay, on its face's half-row.</summary>
+        public static MeshPart BuildOverlays(Level lv, LevelGeometrySettings s, IList<WallOverlay> overlays)
+        {
+            float c = s.CellSize;
+            var m = new MeshData();
+            foreach (var o in overlays)
+            {
+                Vector2Int d = o.Wall - o.From;
+                Vector3 forward = GridDir(d.x, d.y);
+                Vector3 normal = -forward;
+                Vector3 right = Vector3.Cross(Vector3.up, forward);
+                Vector3 mid = GridToWorld(o.From.x + 0.5f + d.x * 0.5f, o.From.y + 0.5f + d.y * 0.5f, c) + normal * (c * OverlayLift);
+                Vector3 a = mid - right * (c / 2f), b = mid + right * (c / 2f);
+                Vector3 l = Vector3.Lerp(a, b, o.Half / 2f), r = Vector3.Lerp(a, b, (o.Half + 1) / 2f);
+                Vector3 lo = Vector3.up * (o.Row * s.RowHeight), hi = Vector3.up * ((o.Row + 1) * s.RowHeight);
+                m.Quad(o.Entry, normal, Color.white, l + lo, r + lo, r + hi, l + hi);
+            }
+            return m.ToPart($"Level{lv.Index}_Overlays");
+        }
+
         /// <summary>
         /// The moving part of door cell (x, y), in world coordinates: its wall type's faces on every side that
         /// borders an open cell or another door, looking out of the cell, plus its top (seen from above).

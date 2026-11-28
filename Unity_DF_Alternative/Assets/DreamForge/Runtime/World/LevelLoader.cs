@@ -71,6 +71,9 @@ namespace DreamForge.World
         int currentLevel = -1;
         Vector2Int playerCell;
         ExitTarget? pendingExit;
+        List<WallOverlay> overlays = new List<WallOverlay>();
+        readonly List<string> overlaysSkipped = new List<string>();
+        Mesh overlayMesh;
         GameObject root;
         FirstPersonController player;
         Camera topDown;
@@ -82,6 +85,8 @@ namespace DreamForge.World
         public LevelTextures Textures => levelTextures;
         public LevelTextureCache TextureCache => textureCache;
         public LevelMeshes Meshes => meshes;
+        /// <summary>Wall overlays (switch and lock pictures) drawn in the current level.</summary>
+        public IReadOnlyList<WallOverlay> Overlays => overlays;
         public float CellSize => builtCell;
         public float RowHeight => builtRow;
         public bool IsTextured => builtTextured && levelTextures != null;
@@ -216,6 +221,7 @@ namespace DreamForge.World
         {
             meshes?.Destroy();
             foreach (var m in doorMeshes) if (m != null) Destroy(m);
+            if (overlayMesh != null) Destroy(overlayMesh);
             textureCache?.Dispose();
         }
 
@@ -247,6 +253,7 @@ namespace DreamForge.World
             Part("Walls", meshes.Walls, collide: true);
             Part("WallTops", meshes.WallTops, collide: false);   // only visible from above
             BuildDoors(settings);
+            BuildOverlays(settings);
             PlaceTopDownCamera();
 
             if (IsTextured)
@@ -255,6 +262,20 @@ namespace DreamForge.World
                 foreach (var w in textureCache.Warnings.Distinct()) Debug.LogWarning($"[WALK] level {currentLevel}: {w}");
                 textureCache.Warnings.Clear();
             }
+        }
+
+        /// <summary>Switch and lock pictures on their wall faces (textured mode only).</summary>
+        void BuildOverlays(LevelGeometrySettings settings)
+        {
+            if (overlayMesh != null) Destroy(overlayMesh);
+            overlayMesh = null;
+            overlays = new List<WallOverlay>();
+            overlaysSkipped.Clear();
+            if (!(textured && levelTextures != null)) return;
+            overlays = WallOverlays.Find(parsedLevel, levelTextures, doorCells, overlaysSkipped);
+            var part = LevelGeometryBuilder.BuildOverlays(parsedLevel, settings, overlays);
+            overlayMesh = part.Mesh;
+            Part("Overlays", part, collide: false);
         }
 
         /// <summary>One moving piece per door cell. A rebuild keeps each door's open/closed state.</summary>
@@ -485,6 +506,8 @@ namespace DreamForge.World
                           $"wall textures {meshes.Walls.Keys.Count(k => k >= 0)} (masked {meshes.Walls.Keys.Count(textureCache.IsMasked)}, " +
                           $"{meshes.MaskedWallCells} masked wall cells get floor + ceiling); " +
                           $"placeholder quads {meshes.PlaceholderQuads}\n");
+                sb.Append($"  wall overlays (switch and lock pictures) {overlays.Count}, skipped {overlaysSkipped.Count}" +
+                          (overlaysSkipped.Count > 0 ? ": " + string.Join("; ", overlaysSkipped.Take(4)) + (overlaysSkipped.Count > 4 ? "; ..." : "") : "") + "\n");
             }
             else
                 sb.Append($"  debug colours; ceiling: {(h.CeilingTile == -1 ? "sky (grey)" : "tile " + h.CeilingTile)}\n");
