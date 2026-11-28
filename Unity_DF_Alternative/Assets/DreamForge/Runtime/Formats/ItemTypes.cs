@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Item types (OBJECTS.DAT), docs/formats/types.md: u32 count, then 0x41-byte records. Name (char[40]) at 0x00,
+// shape base (u16) at 0x28, views (u8) at 0x2A, inventory icon (u16) at 0x2D, kind (u8) at 0x2F.
+using System;
+using System.IO;
+using System.Text;
+
+namespace DreamForge.Formats
+{
+    public sealed class ItemType
+    {
+        public int Index;
+        public string Name;
+        public int ShapeBase, Views, Icon, Kind;
+    }
+
+    public sealed class ItemTypes
+    {
+        public const int RecordSize = 0x41;
+
+        /// <summary>
+        /// INFERRED from data, not in docs: kind 12 is a key. All 18 items of kind 12 in M are named "... KEY",
+        /// and every lock's key item (record byte 0x06) is one of them.
+        /// </summary>
+        public const int KeyKind = 12;
+
+        readonly ItemType[] types;
+        public int Count => types.Length;
+
+        ItemTypes(ItemType[] t) { types = t; }
+
+        public ItemType this[int i] => i >= 0 && i < types.Length ? types[i] : null;
+
+        public string Name(int i) => this[i]?.Name ?? $"item {i}";
+
+        public static ItemTypes Open(string path) => Parse(File.ReadAllBytes(path));
+
+        public static ItemTypes Parse(byte[] b)
+        {
+            if (b.Length < 4) throw new InvalidDataException("OBJECTS.DAT: too short");
+            int n = BitConverter.ToInt32(b, 0);
+            if (n < 0 || 4 + (long)n * RecordSize > b.Length)
+                throw new InvalidDataException($"OBJECTS.DAT: {n} records don't fit in {b.Length} bytes");
+            var t = new ItemType[n];
+            for (int i = 0; i < n; i++)
+            {
+                int o = 4 + i * RecordSize;
+                int len = 0;
+                while (len < 40 && b[o + len] != 0) len++;
+                t[i] = new ItemType
+                {
+                    Index = i,
+                    Name = Encoding.GetEncoding(28591).GetString(b, o, len),   // Latin-1
+                    ShapeBase = b[o + 0x28] | b[o + 0x29] << 8,
+                    Views = b[o + 0x2A],
+                    Icon = b[o + 0x2D] | b[o + 0x2E] << 8,
+                    Kind = b[o + 0x2F],
+                };
+            }
+            return new ItemTypes(t);
+        }
+    }
+}
