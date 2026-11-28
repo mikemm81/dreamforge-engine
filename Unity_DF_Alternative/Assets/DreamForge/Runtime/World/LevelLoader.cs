@@ -74,6 +74,7 @@ namespace DreamForge.World
         List<WallOverlay> overlays = new List<WallOverlay>();
         readonly List<string> overlaysSkipped = new List<string>();
         Mesh overlayMesh;
+        OnScreenLog screenLog;
         GameObject root;
         FirstPersonController player;
         Camera topDown;
@@ -120,6 +121,8 @@ namespace DreamForge.World
                 material = new Material(shader) { hideFlags = HideFlags.DontSave };
             }
 
+            screenLog = GetComponent<OnScreenLog>();
+            if (screenLog == null) screenLog = gameObject.AddComponent<OnScreenLog>();
             LoadTextures();
             LoadLevel(levelNumber, spawnCell.x >= 0 ? spawnCell : (Vector2Int?)null, 0f);
         }
@@ -152,6 +155,7 @@ namespace DreamForge.World
             foreach (var w in ignored) Debug.LogWarning($"[WALK] level {number}: {w}");
             play = new LevelPlay(parsedLevel);
             play.ExitTaken += t => pendingExit = t;
+            play.Said += screenLog.Add;
             pendingExit = null;
             Build();
 
@@ -165,6 +169,7 @@ namespace DreamForge.World
             if (player == null) CreatePlayer(spawn, yaw);
             else player.Teleport(CellCentre(spawn) + Vector3.up * 0.05f, yaw);
             playerCell = spawn;   // arriving doesn't fire the cell's floor trigger or exit
+            screenLog.Add($"entered level {number} at ({spawn.x}, {spawn.y})");
             LogSummary(spawn);
             return true;
         }
@@ -418,6 +423,7 @@ namespace DreamForge.World
             if (t.Level == LevelPlay.WorldMapLevel)
             {
                 Debug.Log("[PLAY] exit to the world map (level 99): not implemented; staying here");
+                screenLog.Add("exit to the world map (level 99): not implemented");
                 return;
             }
             if (t.Level < 0 || t.Level >= levelsFile.Count)
@@ -438,7 +444,11 @@ namespace DreamForge.World
             var c = WorldToCell(hit.point - hit.normal * 0.05f);
             int face = LevelTextures.FaceTowards(Mathf.RoundToInt(hit.normal.x), Mathf.RoundToInt(hit.normal.z));
             bool used = play.Use(c, face);
-            if (!used) Debug.Log($"[PLAY] nothing to use on wall ({c.x}, {c.y}) face {face}");
+            if (!used)
+            {
+                Debug.Log($"[PLAY] nothing to use on wall ({c.x}, {c.y}) face {face}");
+                screenLog.Add($"nothing to use on wall ({c.x}, {c.y})");
+            }
             return used;
         }
 
@@ -512,7 +522,7 @@ namespace DreamForge.World
             else
                 sb.Append($"  debug colours; ceiling: {(h.CeilingTile == -1 ? "sky (grey)" : "tile " + h.CeilingTile)}\n");
             sb.Append($"  spawn cell ({spawn.x}, {spawn.y}); doors {meshes.DoorCells}\n");
-            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches), Tab top-down view, Esc release\n");
+            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches), L on-screen log, Tab top-down view, Esc release\n");
             sb.Append("  wall-type legend (map char, index, debug RGB, cells):");
             foreach (var kv in meshes.WallTypeCells)
                 sb.Append($"\n    {LevelReport.WallTypeChars[kv.Key]}  {kv.Key,2}  #{DebugPalette.Hex(DebugPalette.WallType(kv.Key))}  {kv.Value}");

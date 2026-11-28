@@ -52,6 +52,8 @@ namespace DreamForge.World
 
         /// <summary>Raised when the player walks into an exit; the loader changes level.</summary>
         public event Action<ExitTarget> ExitTaken;
+        /// <summary>Each message as it happens (the on-screen log listens).</summary>
+        public event Action<string> Said;
         /// <summary>Everything that happened, newest last (also sent to the console with a [PLAY] prefix).</summary>
         public readonly List<string> Log = new List<string>();
 
@@ -221,6 +223,7 @@ namespace DreamForge.World
         {
             Log.Add(s);
             Debug.Log("[PLAY] " + s);
+            Said?.Invoke(s.Trim());
         }
     }
 }
