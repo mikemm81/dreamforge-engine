@@ -75,6 +75,10 @@ Wall set *s* is the block of entries from table entry *s* up to, but not includi
 | 0x38–0x3A | `u8` ×3 | damage: dice, sides, bonus |
 | 0x3B–0x3D | `u8` ×3 | the same against large creatures *(the bonus is unconfirmed)* |
 
+Kind 12 is a key *(likely)*: all 18 kind-12 items in M are named "… KEY", and every lock's key item is one of them.
+
+An item lying on the floor is drawn with shape *item base* + *shape base* (view 0) from `RES3`. Item and object shapes stand on row 127 of the 192-row shape space *(likely)*: 203 of M's 248 item shapes have row 127 as their lowest drawn row. NPC shapes stand on row 191.
+
 ## Object types (in `INIT`)
 
 | | M, P | S |
