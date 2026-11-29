@@ -152,8 +152,10 @@ MonoBehaviour:
   game: menzo
   levelNumber: 1
   localFolderOverride: 
-  cellSize: 2
   rowHeight: 3
+  texelAspect: 1.6666666
+  manualCellSize: 0
+  cellSize: 3.3333333
   textured: 1
   material: {fileID: 2100000, guid: a39b405451b1912469f8737846709c51, type: 2}
   tintVanishingWalls: 1
