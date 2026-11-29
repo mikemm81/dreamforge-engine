@@ -172,6 +172,7 @@ namespace DreamForge.World
             play.ExitTaken += t => pendingExit = t;
             play.ItemTaken += it => { if (it.Sprite != null) it.Sprite.SetActive(false); };
             play.Said += screenLog.Add;
+            play.WallChanged += _ => wallsChanged = true;
             pendingExit = null;
             Build();
 
@@ -237,6 +238,7 @@ namespace DreamForge.World
             if (!Mathf.Approximately(cellSize, builtCell) || !Mathf.Approximately(rowHeight, builtRow) ||
                 tintVanishingWalls != builtTint || textured != builtTextured)
                 Rebuild();
+            if (wallsChanged) RebuildWalls();
 
             var kb = Keyboard.current;
             if (kb != null && kb.tabKey.wasPressedThisFrame)
@@ -355,6 +357,7 @@ namespace DreamForge.World
         {
             var was = new Dictionary<Vector2Int, bool>();
             foreach (var kv in play.Doors) if (kv.Value != null) was[kv.Key] = kv.Value.WantsOpen;
+            play.ClearDoors();
             foreach (var c in doorCells)
             {
                 var part = LevelGeometryBuilder.BuildDoor(parsedLevel, settings, textured ? levelTextures : null, c.x, c.y, doorCells);
@@ -379,6 +382,22 @@ namespace DreamForge.World
             go.AddComponent<MeshFilter>().sharedMesh = part.Mesh;
             go.AddComponent<MeshRenderer>().sharedMaterials = part.Keys.Select(textureCache.Material).ToArray();
             if (collide && part.Mesh.vertexCount > 0) go.AddComponent<MeshCollider>().sharedMesh = part.Mesh;
+        }
+
+        bool wallsChanged;
+
+        /// <summary>
+        /// A trigger list changed wall types ("set wall"): rebuild the level's geometry from the changed cells.
+        /// The whole level is rebuilt (doors keep their state, taken items stay taken); a cell that became open
+        /// loses its door. Public so tests can apply it straight away.
+        /// </summary>
+        public void RebuildWalls()
+        {
+            wallsChanged = false;
+            doorCells = LevelPlay.DoorCells(parsedLevel);
+            Build();
+            if (!parsedLevel.At(playerCell.x, playerCell.y).IsOpen)
+                Debug.LogWarning($"[WALK] level {currentLevel}: a wall was set on the player's cell ({playerCell.x}, {playerCell.y})");
         }
 
         void Rebuild()

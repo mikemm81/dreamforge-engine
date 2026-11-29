@@ -260,6 +260,7 @@ namespace DreamForge.World
                     case TriggerOp.Open: SetCell(c, true, false); break;
                     case TriggerOp.Close: SetCell(c, false, false); break;
                     case TriggerOp.Toggle: SetCell(c, false, true); break;
+                    case TriggerOp.SetWall: SetWall(c, a.Argument); break;
                     default:
                         Say($"  op {a.Operation} at ({a.X}, {a.Y}) args {a.Argument} {a.Argument2}: not implemented");
                         break;
@@ -291,6 +292,32 @@ namespace DreamForge.World
             }
             if (!any) Say($"  nothing at ({c.x}, {c.y}) to {(toggle ? "toggle" : open ? "open" : "close")}");
         }
+
+        /// <summary>
+        /// INFERRED from data, not in docs: "set wall" (op 4) gives the target cell the wall type in its first
+        /// argument (0 = open); the second argument is 0 in all 26 uses in M. 21 uses set 0, 14 of them on
+        /// level 30's type-13 walls, each next to the switch that runs it (secret passages). Level 10's pairs
+        /// put the cell's own type back (1 at (6, 10), 2 at (12, 11)), and level 35 closes an open cell behind
+        /// you (type 1 or 4) when it spawns an NPC, then opens it again from another trigger.
+        /// </summary>
+        void SetWall(Vector2Int c, int wallType)
+        {
+            if (c.x < 0 || c.y < 0 || c.x >= lv.Width || c.y >= lv.Height)
+            {
+                Say($"  set wall ({c.x}, {c.y}): outside the map");
+                return;
+            }
+            int was = lv.At(c.x, c.y).WallType;
+            lv.SetWallType(c.x, c.y, wallType);
+            Say($"  wall ({c.x}, {c.y}) set to type {wallType & 0x3F} (was {was})");
+            WallChanged?.Invoke(c);
+        }
+
+        /// <summary>Raised when a trigger list changes a cell's wall type; the loader rebuilds the geometry.</summary>
+        public event Action<Vector2Int> WallChanged;
+
+        /// <summary>Forgets the door objects (the loader re-adds them on a rebuild).</summary>
+        public void ClearDoors() => doors.Clear();
 
         void TakeExit(CellRecord r, string how)
         {

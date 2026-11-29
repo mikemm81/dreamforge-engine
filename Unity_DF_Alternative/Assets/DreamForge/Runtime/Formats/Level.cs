@@ -147,6 +147,13 @@ namespace DreamForge.Formats
             return Cells[y * Width + x];
         }
 
+        /// <summary>Changes a cell's wall type (byte 0, bits 0x3F) at run time, keeping its other bits.</summary>
+        public void SetWallType(int x, int y, int wallType)
+        {
+            var c = At(x, y);
+            Cells[y * Width + x] = new Cell((byte)((c.Byte0 & 0xC0) | (wallType & 0x3F)), c.Byte1);
+        }
+
         /// <summary>
         /// Parses one level. The prefix's section table is ignored and the parts are read in sequence.
         /// Throws InvalidDataException if a part runs past the end; consistency problems go to Warnings.
