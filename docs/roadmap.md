@@ -17,6 +17,7 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 11. Items, inventory and locks: items lie in the level as sprites, E picks them up (kept across levels), and a lock opens with its key. Walked through on level 21: switch, silver moon key, lock, door.
 12. Set wall (trigger operation 4): secret walls open and close (levels 10, 24, 30, 35), and the geometry is rebuilt.
 13. NPCs and objects drawn as sprites at their spawns (759 NPC and 5,678 object spawns, 0 missing shapes), standing on the floor or hanging from the ceiling. They are only drawn, with no behaviour yet.
+14. Inventory list (I) and dropping items (G). A dropped key no longer opens its lock until it is picked up again.
 
 ## Next
 
@@ -26,6 +27,6 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 - **Other trigger operations.** Effects, sound, music, text, plot flags, cutscenes, events and NPC spawns are logged but not run.
 - **World map.** Exits to level 99 (the world map) are logged and ignored.
 - **Map edges.** Some levels (for example 45) are open up to the edge of the grid, where we draw dark debug faces. What the game shows there is unknown (sky, nothing, or unreachable).
-- **Inventory screen**, dropping items, and keys being used up. Items carried by NPCs (20 in M) are kept on their NPC but not drawn.
+- **Inventory screen** with the game's icons, and keys being used up. Dropped items are lost when you leave the level, because level state isn't saved yet. Items carried by NPCs (20 in M) are kept on their NPC but not drawn.
 - **Sprite views and animation.** Every sprite shows view 0 of frame 0. Turning to the spawn's facing (0–7) against the viewer, and animated objects (frames > 0), are not done.
 - **Stacking.** Items lying on furniture (object stacking height, INIT +7) are drawn on the floor.

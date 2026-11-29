@@ -139,6 +139,7 @@ namespace DreamForge.World
 
             screenLog = GetComponent<OnScreenLog>();
             if (screenLog == null) screenLog = gameObject.AddComponent<OnScreenLog>();
+            if (GetComponent<InventoryPanel>() == null) gameObject.AddComponent<InventoryPanel>();
             LoadTextures();
             LoadLevel(levelNumber, spawnCell.x >= 0 ? spawnCell : (Vector2Int?)null, 0f);
         }
@@ -174,6 +175,7 @@ namespace DreamForge.World
             play.ItemTaken += it => { if (it.Sprite != null) it.Sprite.SetActive(false); };
             play.Said += screenLog.Add;
             play.WallChanged += _ => wallsChanged = true;
+            play.ItemDropped += it => ItemSprite(it);
             pendingExit = null;
             Build();
 
@@ -302,6 +304,48 @@ namespace DreamForge.World
         }
 
         Mesh spriteQuad;
+        GameObject spritesParent;
+
+        GameObject PlaceSprite(string name, int entry, Vector2 pos, float topY)
+        {
+            float texW = cellSize / WallTexture.WallWidth, texH = rowHeight / WallTexture.WallHeight;
+            var size = spriteCache.Size(entry);
+            var go = new GameObject(name);
+            go.transform.SetParent(spritesParent.transform, false);
+            var at = LevelGeometryBuilder.GridToWorld(pos.x, pos.y, cellSize);
+            go.transform.localPosition = new Vector3(at.x, topY, at.z);
+            go.transform.localScale = new Vector3(size.x * texW, size.y * texH, 1f);
+            go.AddComponent<MeshFilter>().sharedMesh = spriteQuad;
+            go.AddComponent<MeshRenderer>().sharedMaterial = spriteCache.Material(entry);
+            go.AddComponent<Billboard>();
+            return go;
+        }
+
+        /// <summary>Gives an item lying in the level its sprite. False if its type has no drawable shape.</summary>
+        bool ItemSprite(WorldItem it)
+        {
+            if (spriteCache == null || init == null || itemTypes == null || spritesParent == null) return false;
+            var type = itemTypes[it.Type];
+            int entry = type == null ? -1 : init.ItemShapeBase + type.ShapeBase;
+            if (!spriteCache.IsDrawn(entry)) return false;
+            it.Sprite = PlaceSprite($"Item {it.Type} {type.Name}", entry, it.Position,
+                                    (ItemFloorRow + 1) * rowHeight / WallTexture.WallHeight);
+            return true;
+        }
+
+        /// <summary>
+        /// NOT FROM DATA: drops inventory entry <paramref name="index"/> half a cell in front of the player,
+        /// or at their feet if that spot is in a wall. Returns false if there is no such entry.
+        /// </summary>
+        public bool DropItem(int index)
+        {
+            if (play == null || player == null) return false;
+            var p = player.transform.position / cellSize;
+            var f = player.transform.forward;
+            var at = new Vector2(p.x, p.z) + new Vector2(f.x, f.z).normalized * 0.5f;
+            if (play.Blocks(new Vector2Int(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y)))) at = new Vector2(p.x, p.z);
+            return play.Drop(index, at) != null;
+        }
 
         /// <summary>
         /// INFERRED from data, not in docs: an object type's height offset (INIT, +8) is how many rows its
@@ -337,34 +381,18 @@ namespace DreamForge.World
                 spriteQuad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
                 spriteQuad.RecalculateBounds();
             }
-            float texW = cellSize / WallTexture.WallWidth, texH = rowHeight / WallTexture.WallHeight;
-            var parent = new GameObject("Sprites");
-            parent.transform.SetParent(root.transform, false);
+            float texH = rowHeight / WallTexture.WallHeight;
+            spritesParent = new GameObject("Sprites");
+            spritesParent.transform.SetParent(root.transform, false);
             var missing = new List<string>();
-
-            GameObject Place(string name, int entry, Vector2 pos, float topY)
-            {
-                var size = spriteCache.Size(entry);
-                var go = new GameObject(name);
-                go.transform.SetParent(parent.transform, false);
-                var at = LevelGeometryBuilder.GridToWorld(pos.x, pos.y, cellSize);
-                go.transform.localPosition = new Vector3(at.x, topY, at.z);
-                go.transform.localScale = new Vector3(size.x * texW, size.y * texH, 1f);
-                go.AddComponent<MeshFilter>().sharedMesh = spriteQuad;
-                go.AddComponent<MeshRenderer>().sharedMaterial = spriteCache.Material(entry);
-                go.AddComponent<Billboard>();
-                return go;
-            }
+            GameObject Place(string name, int entry, Vector2 pos, float topY) => PlaceSprite(name, entry, pos, topY);
 
             int items = 0, objects = 0, npcs = 0, noBody = 0;
             if (itemTypes != null)
                 foreach (var it in play.Items)
                 {
                     if (it.Taken) continue;
-                    var type = itemTypes[it.Type];
-                    int entry = type == null ? -1 : init.ItemShapeBase + type.ShapeBase;
-                    if (!spriteCache.IsDrawn(entry)) { missing.Add($"item {it.Type}"); continue; }
-                    it.Sprite = Place($"Item {it.Type} {type.Name}", entry, it.Position, (ItemFloorRow + 1) * texH);
+                    if (!ItemSprite(it)) { missing.Add($"item {it.Type}"); continue; }
                     items++;
                 }
             foreach (var o in play.Objects)
@@ -676,7 +704,7 @@ namespace DreamForge.World
                 sb.Append($"  debug colours; ceiling: {(h.CeilingTile == -1 ? "sky (grey)" : "tile " + h.CeilingTile)}\n");
             sb.Append($"  spawn cell ({spawn.x}, {spawn.y}); doors {meshes.DoorCells}; items lying {play.Items.Count} " +
                       $"(carried by NPCs {play.CarriedItems}); inventory {inventory.Items.Count}\n  {SpriteStats}\n");
-            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches, locks) or pick up an item, L on-screen log, Tab top-down view, Esc release\n");
+            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches, locks) or pick up an item, I inventory ([ ] select, G drop), L on-screen log, Tab top-down view, Esc release\n");
             sb.Append("  wall-type legend (map char, index, debug RGB, cells):");
             foreach (var kv in meshes.WallTypeCells)
                 sb.Append($"\n    {LevelReport.WallTypeChars[kv.Key]}  {kv.Key,2}  #{DebugPalette.Hex(DebugPalette.WallType(kv.Key))}  {kv.Value}");

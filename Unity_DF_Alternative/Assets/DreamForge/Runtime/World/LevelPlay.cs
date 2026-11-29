@@ -48,6 +48,7 @@ namespace DreamForge.World
         public IReadOnlyList<int> Items => items;
         public void Add(int item) => items.Add(item);
         public bool Has(int item) => items.Contains(item);
+        public void RemoveAt(int index) => items.RemoveAt(index);
     }
 
     /// <summary>An item lying in the level (from the level's item spawns).</summary>
@@ -282,7 +283,27 @@ namespace DreamForge.World
             return best;
         }
 
-        string ItemName(int type) => itemTypes != null ? itemTypes.Name(type).ToLowerInvariant() : $"item {type}";
+        /// <summary>
+        /// NOT FROM DATA: drops inventory entry <paramref name="index"/> so it lies at <paramref name="gridPos"/>
+        /// (grid units). A dropped item stays in this level only while it is loaded; levels are read afresh
+        /// on entry, as nothing about saved level state is implemented yet.
+        /// </summary>
+        public WorldItem Drop(int index, Vector2 gridPos)
+        {
+            if (index < 0 || index >= inventory.Items.Count) return null;
+            int type = inventory.Items[index];
+            inventory.RemoveAt(index);
+            var it = new WorldItem { Type = type, Position = gridPos };
+            items.Add(it);
+            Say($"dropped the {ItemName(type)} (item {type})");
+            ItemDropped?.Invoke(it);
+            return it;
+        }
+
+        /// <summary>Raised when the player drops an item; the loader gives it a sprite.</summary>
+        public event Action<WorldItem> ItemDropped;
+
+        public string ItemName(int type) => itemTypes != null ? itemTypes.Name(type).ToLowerInvariant() : $"item {type}";
 
         // ---- trigger lists ----
 
