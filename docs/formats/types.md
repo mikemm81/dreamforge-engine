@@ -98,6 +98,15 @@ Drawing objects and NPCs *(likely)*:
   - 17 types have 191, and their shapes start at row 0. These hang from the ceiling (stalactites, lamps). On two-row levels they hang from the top of the upper row.
 - **NPC placement.** An NPC's 104-wide canvas is centred on its spawn and stands on row 191. Flyers are drawn higher in the shape itself.
 - **NPC types with no body.** Five types have 0 views or radius 0, are spawned in M, and are left undrawn: Drizzt, Matron Mother, Galeb Duhr and two priestesses. They look like script characters.
-- **Stub views.** Spider Mage's views 0, 1 and 5 are empty stubs, so the engine falls back to its first drawn view.
+- **Views and facing.** A spawn's facing (0–7) appears to be a heading of facing × 45°, clockwise from y + 1. Views are evenly spaced, view 0 is the front, and the view number rises clockwise seen from above. The view shown is the angle between the heading and the direction to the viewer, divided by 360° ÷ views and rounded.
+  - **Evidence for facing:** 11 of the 14 NPCs standing against exactly one wall face away from it.
+  - **Evidence for the view order:** a Gnoll's six views show it facing the viewer, facing the viewer's left, a three-quarter back view facing left, its back, then the same on the right.
+  - **Checked in renders:** level 1's bar and bench are rows of 16-view pieces. They come out whole from the front and from the side. With the opposite rotation, the bar shows its back to the stools.
+- **Empty views.** The pattern varies among six-view NPC types in M:
+  - 18 draw all six views.
+  - 13 leave views 2 and 4 empty, as above.
+  - 18 draw only views 0, 1 and 5.
+
+  For an empty view, the engine uses the nearest drawn view, preferring the one towards the back. Spider Mage draws only views 2–4.
 
 Object types have no names. Effect types are 7-byte records: shape base at +0, views at +4, frames at +5.

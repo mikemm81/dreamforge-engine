@@ -321,6 +321,30 @@ namespace DreamForge.World
             return go;
         }
 
+        /// <summary>
+        /// Swaps a sprite's <see cref="Billboard"/> for <see cref="SpriteViews"/> when its type has more than one
+        /// view (frame 0: entries first .. first + views - 1). See SpriteViews for the inferred facing rules.
+        /// </summary>
+        void AddViews(GameObject go, int first, int views, int facing)
+        {
+            if (views < 2) return;
+            float texW = cellSize / WallTexture.WallWidth, texH = rowHeight / WallTexture.WallHeight;
+            var mats = new Material[views];
+            var scales = new Vector3[views];
+            for (int v = 0; v < views; v++)
+            {
+                if (!spriteCache.IsDrawn(first + v)) continue;
+                var size = spriteCache.Size(first + v);
+                mats[v] = spriteCache.Material(first + v);
+                scales[v] = new Vector3(size.x * texW, size.y * texH, 1f);
+            }
+            Destroy(go.GetComponent<Billboard>());
+            go.AddComponent<SpriteViews>().Init(mats, scales, facing * SpawnFacingDegrees);
+        }
+
+        /// <summary>INFERRED from data (see <see cref="SpriteViews"/>): one step of a spawn's facing, clockwise from y+1.</summary>
+        const float SpawnFacingDegrees = 45f;
+
         /// <summary>Gives an item lying in the level its sprite. False if its type has no drawable shape.</summary>
         bool ItemSprite(WorldItem it)
         {
@@ -403,6 +427,7 @@ namespace DreamForge.World
                 float top = type.HeightOffset == ObjectHangsFromCeiling ? meshes.WallHeight
                           : (WallTexture.WallHeight + type.HeightOffset) * texH;
                 o.Sprite = Place($"Object {o.Type}", entry, o.Position, top);
+                AddViews(o.Sprite, init.ObjectShapeBase + type.ShapeBase, type.Views, o.Facing);
                 objects++;
             }
             if (npcTypes != null)
@@ -421,6 +446,7 @@ namespace DreamForge.World
                     if (entry < 0) { missing.Add($"npc {n.Type}"); continue; }
                     string carried = n.Carried.Count > 0 ? $" carrying {string.Join(", ", n.Carried)}" : "";
                     n.Sprite = Place($"NPC {n.Type} {type.Name}{carried}", entry, n.Position, WallTexture.WallHeight * texH);
+                    AddViews(n.Sprite, init.NpcShapeBase + type.ShapeBase, type.Views, n.Facing);
                     npcs++;
                 }
             SpritesMissing = missing.Count;
