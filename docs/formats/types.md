@@ -108,5 +108,10 @@ Drawing objects and NPCs *(likely)*:
   - 18 draw only views 0, 1 and 5.
 
   For an empty view, the engine uses the nearest drawn view, preferring the one towards the back. Spider Mage draws only views 2–4.
+- **Facing checked in the game (level 1).** The innkeeper faces you from everywhere you can stand: the bar blocks the way behind it. He is one of the types that draw only views 0, 1 and 5, so he never shows a back. Sprites are not plain billboards: the 16-view bar pieces only join into one counter when each piece turns with its facing.
+- **Collision.** Checked in the game: the bar, tables, chairs and other objects block the player. The size each one blocks is *inferred*:
+  - **NPCs:** the radius at 0x18 is taken as 1/65,536ths of a cell (like spawn fractions). 80 of M's types have 28,466 (0.43 of a cell); the rest have 0.
+  - **Objects:** object types have no size field. Each object blocks a circle as wide as its widest drawn view. A bar piece is a thin slice from the front and the bar's full depth from the side.
+  - **Hanging objects** (height offset 191) don't block.
 
 Object types have no names. Effect types are 7-byte records: shape base at +0, views at +4, frames at +5.

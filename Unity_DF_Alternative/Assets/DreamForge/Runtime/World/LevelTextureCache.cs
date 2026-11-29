@@ -95,6 +95,27 @@ namespace DreamForge.World
             return new Vector2Int(t.width, t.height);
         }
 
+        /// <summary>Width in texels from the first to the last column with a drawn pixel (0 for a stub).</summary>
+        public int DrawnWidth(int key)
+        {
+            if (drawnWidths.TryGetValue(key, out int w)) return w;
+            w = 0;
+            if (IsDrawn(key))
+            {
+                var t = Texture(key);
+                var px = t.GetPixels32();
+                int min = int.MaxValue, max = -1;
+                for (int y = 0; y < t.height; y++)
+                    for (int x = 0; x < t.width; x++)
+                        if (px[y * t.width + x].a != 0) { if (x < min) min = x; if (x > max) max = x; }
+                w = max >= min ? max - min + 1 : 0;
+            }
+            drawnWidths[key] = w;
+            return w;
+        }
+
+        readonly System.Collections.Generic.Dictionary<int, int> drawnWidths = new System.Collections.Generic.Dictionary<int, int>();
+
         /// <summary>A column shape on its own canvas (at least 192 rows), top row first.</summary>
         byte[] SpriteRgba(int key, out int w, out int h)
         {

@@ -79,6 +79,8 @@ namespace DreamForge.World
         [SerializeField] bool tintVanishingWalls = true;
 
         [Header("Player")]
+        [Tooltip("Objects and NPCs stop the player (checked in the game: the bar, tables and chairs block).")]
+        [SerializeField] bool spritesBlock = true;
         [Tooltip("Cell to start in; (-1, -1) = the open cell nearest the middle with the most open neighbours.")]
         [SerializeField] Vector2Int spawnCell = new Vector2Int(-1, -1);
 
@@ -249,6 +251,7 @@ namespace DreamForge.World
             }
             if (player == null) CreatePlayer(spawn, yaw);
             else player.Teleport(CellCentre(spawn) + Vector3.up * 0.05f, yaw);
+            ClearOfBlockers();
             playerCell = spawn;   // arriving doesn't fire the cell's floor trigger or exit
             screenLog.Add($"{(returning ? "returned to" : "entered")} level {number} at ({spawn.x}, {spawn.y})");
             LogSummary(spawn);
@@ -378,6 +381,43 @@ namespace DreamForge.World
         /// <summary>Parent of the current level's item, object and NPC sprites (diagnostics hide it to see the walls).</summary>
         public GameObject SpritesRoot => spritesParent;
 
+        GameObject blockersParent;
+
+        /// <summary>Parent of the current level's object and NPC colliders.</summary>
+        public GameObject BlockersRoot => blockersParent;
+
+        /// <summary>
+        /// A vertical capsule of <paramref name="radius"/> metres at grid position <paramref name="pos"/> that
+        /// stops the player. It spans the level's full height, so the player can't step over it.
+        /// </summary>
+        void AddBlocker(string name, Vector2 pos, float radius)
+        {
+            if (!spritesBlock || radius <= 0f) return;
+            var go = new GameObject(name);
+            go.transform.SetParent(blockersParent.transform, false);
+            var at = LevelGeometryBuilder.GridToWorld(pos.x, pos.y, cellSize);
+            go.transform.localPosition = new Vector3(at.x, 0f, at.z);
+            var c = go.AddComponent<CapsuleCollider>();
+            c.radius = radius;
+            c.height = meshes.WallHeight + 2f * radius;
+            c.center = new Vector3(0f, meshes.WallHeight / 2f, 0f);
+        }
+
+        /// <summary>
+        /// INFERRED from data, not in docs: an object's footprint is a circle as wide as its widest drawn view
+        /// (frame 0). Object types have no size field. A bar piece is a thin slice from the front and the
+        /// bar's full depth from the side, so the row of pieces makes one solid counter.
+        /// </summary>
+        float ObjectRadius(int first, int views)
+        {
+            int widest = 0;
+            for (int v = 0; v < Math.Max(1, views); v++) widest = Math.Max(widest, spriteCache.DrawnWidth(first + v));
+            return widest * (cellSize / WallFaceTexels) / 2f;
+        }
+
+        /// <summary>NPCS.DAT +0x18, documented as a fraction of a cell; INFERRED: in 1/65536ths (like spawn fractions).</summary>
+        const float NpcRadiusUnit = 65536f;
+
         GameObject PlaceSprite(string name, int entry, Vector2 pos, float topY)
         {
             float texW = cellSize / WallFaceTexels, texH = rowHeight / WallTexture.WallHeight;
@@ -480,6 +520,8 @@ namespace DreamForge.World
             float texH = rowHeight / WallTexture.WallHeight;
             spritesParent = new GameObject("Sprites");
             spritesParent.transform.SetParent(root.transform, false);
+            blockersParent = new GameObject("Blockers");
+            blockersParent.transform.SetParent(root.transform, false);
             var missing = new List<string>();
             GameObject Place(string name, int entry, Vector2 pos, float topY) => PlaceSprite(name, entry, pos, topY);
 
@@ -500,6 +542,8 @@ namespace DreamForge.World
                           : (WallTexture.WallHeight + type.HeightOffset) * texH;
                 o.Sprite = Place($"Object {o.Type}", entry, o.Position, top);
                 AddViews(o.Sprite, init.ObjectShapeBase + type.ShapeBase, type.Views, o.Facing);
+                if (type.HeightOffset != ObjectHangsFromCeiling)
+                    AddBlocker($"Object {o.Type}", o.Position, ObjectRadius(init.ObjectShapeBase + type.ShapeBase, type.Views));
                 objects++;
             }
             if (npcTypes != null)
@@ -519,10 +563,11 @@ namespace DreamForge.World
                     string carried = n.Carried.Count > 0 ? $" carrying {string.Join(", ", n.Carried)}" : "";
                     n.Sprite = Place($"NPC {n.Type} {type.Name}{carried}", entry, n.Position, WallTexture.WallHeight * texH);
                     AddViews(n.Sprite, init.NpcShapeBase + type.ShapeBase, type.Views, n.Facing);
+                    AddBlocker($"NPC {n.Type}", n.Position, type.Radius / NpcRadiusUnit * cellSize);
                     npcs++;
                 }
             SpritesMissing = missing.Count;
-            SpriteStats = $"sprites: {items} items, {objects} objects, {npcs} NPCs ({noBody} with no body); missing shapes {missing.Count}";
+            SpriteStats = $"sprites: {items} items, {objects} objects, {npcs} NPCs ({noBody} with no body); missing shapes {missing.Count}; blockers {blockersParent.transform.childCount}";
             if (missing.Count > 0)
                 Debug.LogWarning($"[WALK] level {currentLevel}: no drawable shape for {string.Join(", ", missing.Distinct())}");
         }
@@ -598,8 +643,42 @@ namespace DreamForge.World
             ConfigurePlayer();
             player.Teleport(new Vector3(p.x / oldCell * cellSize, 0.05f, p.z / oldCell * cellSize),
                             player.transform.eulerAngles.y);
+            ClearOfBlockers();
             Debug.Log($"[WALK] rebuilt: {(IsTextured ? "textured" : "debug colours")}, cell {cellSize} m, " +
                       $"row height {rowHeight} m x {meshes.Rows} row(s)");
+        }
+
+        /// <summary>
+        /// NOT FROM DATA: if the player arrives inside an object or NPC (an exit landing on a monster's spawn,
+        /// or our own start cell on a chair), moves them to the nearest clear spot in the same cell.
+        /// </summary>
+        void ClearOfBlockers()
+        {
+            if (player == null || root == null || blockersParent == null || blockersParent.transform.childCount == 0) return;
+            Physics.SyncTransforms();
+            var cc = player.GetComponent<CharacterController>();
+            bool Free(Vector3 feet)
+            {
+                var hits = Physics.OverlapCapsule(feet + Vector3.up * (cc.radius + 0.1f), feet + Vector3.up * (cc.height - cc.radius), cc.radius);
+                foreach (var h in hits)
+                    if (h.transform.IsChildOf(root.transform)) return false;   // ignores a level still being destroyed
+                return true;
+            }
+            Vector3 start = player.transform.position;
+            if (Free(start)) return;
+            var cell = WorldToCell(start);
+            float step = cellSize * 0.05f;
+            for (int ring = 1; ring <= 10; ring++)
+                for (int a = 0; a < 16; a++)
+                {
+                    float ang = a * Mathf.PI / 8f;
+                    var at = start + new Vector3(Mathf.Sin(ang), 0f, Mathf.Cos(ang)) * (ring * step);
+                    if (WorldToCell(at) != cell || !Free(at)) continue;
+                    player.Teleport(at, player.transform.eulerAngles.y);
+                    Physics.SyncTransforms();
+                    return;
+                }
+            Debug.LogWarning($"[WALK] level {currentLevel}: the player is inside an object or NPC in cell {cell} with no clear spot in the cell");
         }
 
         // ---- player and cameras ----
@@ -689,6 +768,7 @@ namespace DreamForge.World
         void OnPlayerHit(ControllerColliderHit h)
         {
             if (Mathf.Abs(h.normal.y) > 0.5f) return;   // floor or ceiling
+            if (blockersParent != null && h.collider.transform.parent == blockersParent.transform) return;   // object or NPC
             var c = WorldToCell(h.point - h.normal * 0.05f);
             if (c != playerCell) play.Bump(c);
         }
