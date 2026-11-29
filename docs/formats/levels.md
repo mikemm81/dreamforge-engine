@@ -56,6 +56,12 @@ Nothing in this section has been traced in the game. It was inferred from M's da
   - the textures of each wall type form coherent pictures
 
   A face whose number lands on a column shape (type 6) is a masked wall. Most of these shapes cover the full 64 × 192 canvas; some have a ragged top.
+- **Texel shape.** This was inferred from data, then confirmed by eye against the game in DOSBox on level 1's dartboard. A wall texel is shown about 5/3 as wide as it is tall.
+  - The dartboard disc (overlay 43) is 33 texels wide and 53 tall, so it is round only when a texel is 1.61× as wide as tall.
+  - 5/3 is a texel twice as wide as tall in 320 × 200 pixels, shown on a 4:3 screen, where a pixel is 0.833 as wide as it is tall.
+  - With square texels a face is 2 : 3 (narrow) and the dartboard a tall oval. At 5/3 a face is 10 : 9.
+  - Sprites use the same texel shape as walls.
+  - Floor tiles are square in their plane, one per cell, so they are unaffected.
 - **Floor and ceiling tiles (confirmed).** Tile number *n* is `RES4` entry *tile start* + *n*. The tile start is in `INIT` (M: 976), and every tile number used in M lands on a tile entry. A tile's top row lies towards y − 1 and its left column towards x − 1. Only the axes are confirmed, by level 1 in the game: facing y + 1, the floor boards (along the tile's rows) run left to right and the ceiling boards (along the tile's columns) run towards and away. Whether a tile is also mirrored or turned 180° is not known.
 - **Handedness.** Checked in the game on level 1: facing y + 1, x − 1 is on the left. Standing in the inn facing the door at (6, 6), the fireplace at x = 1 is on the left. Seen from above with x to the right, y therefore increases upwards, so a map printed with y going down is the level's mirror image.
 

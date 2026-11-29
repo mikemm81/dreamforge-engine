@@ -20,6 +20,7 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 14. Inventory list (I) and dropping items (G). A dropped key no longer opens its lock until it is picked up again.
 15. Sprite facing: NPCs and objects show the view for their spawn facing and the viewer's angle.
 16. Level state kept across level changes for the session: doors, set walls, enabled flags, and picked-up and dropped items. Exits within a level (level 24's teleport) keep it too. Nothing is written to disk yet.
+17. Proportions: walls use a texel aspect of 5/3, which makes level 1's dartboard round; checked by eye against DOSBox. Row height, texel aspect and cell size can be changed live, and - and = step the texel aspect while walking. Sprites use the same texel shape, which fixes sprites drawn twice too wide since the sprites commit.
 
 ## Next
 

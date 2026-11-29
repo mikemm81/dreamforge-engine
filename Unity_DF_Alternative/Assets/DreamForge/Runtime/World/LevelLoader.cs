@@ -31,10 +31,45 @@ namespace DreamForge.World
         [Tooltip("Optional local folder that replaces data-path.txt. Leave empty in anything you commit.")]
         [SerializeField] string localFolderOverride = "";
 
-        [Header("Scale (live: changes rebuild the level)")]
-        [SerializeField, Min(0.25f)] float cellSize = 2f;
-        [Tooltip("Height of one row of wall texture. 1.5 x cell size gives square texels (a face is 128 x 192 texels).")]
+        [Header("Scale (live: changes rebuild the level; - and = step the texel aspect while walking)")]
+        [Tooltip("Height of one row of wall texture (192 texels), in metres.")]
         [SerializeField, Min(0.25f)] float rowHeight = 3f;
+        [Tooltip("Width / height of one wall texel. The cell (128 wall texels across) follows from it and the row " +
+                 "height. 5/3: a 2:1 texel shown on a 320x200 4:3 screen; makes level 1's dartboard round.")]
+        [SerializeField, Range(0.5f, 3f)] float texelAspect = DefaultTexelAspect;
+        [Tooltip("Off: the cell size follows from row height and texel aspect. On: set it by hand.")]
+        [SerializeField] bool manualCellSize;
+        [Tooltip("Cell width in metres. Derived (and shown here) unless Manual Cell Size is on.")]
+        [SerializeField, Min(0.25f)] float cellSize = 2f;
+
+        /// <summary>
+        /// INFERRED from data, confirmed by eye against the game in DOSBox (level 1's dartboard): a wall texel is
+        /// shown 5/3 as wide as it is tall. The dartboard disc is 33 x 53 texels (round at 1.606); a texel twice
+        /// as wide as tall in 320x200 pixels, on a 4:3 screen (pixel aspect 0.833), is 2 x 0.833 = 5/3.
+        /// </summary>
+        public const float DefaultTexelAspect = 5f / 3f;
+        const float TexelAspectStep = 0.02f;
+
+        /// <summary>Width / height of a wall texel now in use.</summary>
+        public float TexelAspect => builtRow > 0 ? builtCell / WallFaceTexels / (builtRow / WallTexture.WallHeight) : texelAspect;
+
+        /// <summary>Wall texels across one cell (two 64-texel halves).</summary>
+        const int WallFaceTexels = 2 * WallTexture.WallWidth;
+
+        void DeriveCellSize()
+        {
+            if (!manualCellSize) cellSize = rowHeight / WallTexture.WallHeight * texelAspect * WallFaceTexels;
+        }
+
+        void OnValidate() => DeriveCellSize();
+
+        /// <summary>Sets the texel aspect (and so the cell size) at run time; the level rebuilds on the next frame.</summary>
+        public void SetTexelAspect(float k)
+        {
+            texelAspect = Mathf.Clamp(k, 0.5f, 3f);
+            manualCellSize = false;
+            DeriveCellSize();
+        }
 
         [Header("Look (live)")]
         [Tooltip("Real wall, floor and ceiling textures; off = the debug colours by wall type.")]
@@ -139,6 +174,7 @@ namespace DreamForge.World
 
             screenLog = GetComponent<OnScreenLog>();
             if (screenLog == null) screenLog = gameObject.AddComponent<OnScreenLog>();
+            DeriveCellSize();
             if (GetComponent<InventoryPanel>() == null) gameObject.AddComponent<InventoryPanel>();
             LoadTextures();
             LoadLevel(levelNumber, spawnCell.x >= 0 ? spawnCell : (Vector2Int?)null, 0f);
@@ -266,6 +302,14 @@ namespace DreamForge.World
         {
             if (parsedLevel == null || root == null) return;
 
+            var keys = Keyboard.current;
+            if (keys != null && player.InputEnabled && (keys.minusKey.wasPressedThisFrame || keys.equalsKey.wasPressedThisFrame))
+            {
+                SetTexelAspect(texelAspect + (keys.equalsKey.wasPressedThisFrame ? TexelAspectStep : -TexelAspectStep));
+                screenLog.Add($"texel aspect {texelAspect:0.00}: cell {cellSize:0.00} m, row {rowHeight:0.00} m " +
+                              $"(dartboard width/height {texelAspect * 33f / 53f:0.00})");
+            }
+            DeriveCellSize();
             if (!Mathf.Approximately(cellSize, builtCell) || !Mathf.Approximately(rowHeight, builtRow) ||
                 tintVanishingWalls != builtTint || textured != builtTextured)
                 Rebuild();
@@ -331,9 +375,12 @@ namespace DreamForge.World
         Mesh spriteQuad;
         GameObject spritesParent;
 
+        /// <summary>Parent of the current level's item, object and NPC sprites (diagnostics hide it to see the walls).</summary>
+        public GameObject SpritesRoot => spritesParent;
+
         GameObject PlaceSprite(string name, int entry, Vector2 pos, float topY)
         {
-            float texW = cellSize / WallTexture.WallWidth, texH = rowHeight / WallTexture.WallHeight;
+            float texW = cellSize / WallFaceTexels, texH = rowHeight / WallTexture.WallHeight;
             var size = spriteCache.Size(entry);
             var go = new GameObject(name);
             go.transform.SetParent(spritesParent.transform, false);
@@ -353,7 +400,7 @@ namespace DreamForge.World
         void AddViews(GameObject go, int first, int views, int facing)
         {
             if (views < 2) return;
-            float texW = cellSize / WallTexture.WallWidth, texH = rowHeight / WallTexture.WallHeight;
+            float texW = cellSize / WallFaceTexels, texH = rowHeight / WallTexture.WallHeight;
             var mats = new Material[views];
             var scales = new Vector3[views];
             for (int v = 0; v < views; v++)
@@ -574,7 +621,7 @@ namespace DreamForge.World
         {
             // Sized from one row so two-row levels don't make a giant player. The eye height is a guess.
             float height = rowHeight * 0.8f;
-            float radius = Mathf.Min(cellSize * 0.25f, height * 0.45f);
+            float radius = rowHeight / 6f;   // 0.5 m at the default row height, whatever the cell width
             player.Configure(height, radius, rowHeight * 0.6f);
         }
 
@@ -736,8 +783,8 @@ namespace DreamForge.World
         {
             var h = parsedLevel.Header;
             var sb = new StringBuilder();
-            sb.Append($"[WALK] level {currentLevel}: {parsedLevel.Width}x{parsedLevel.Height}, cell {cellSize} m, " +
-                      $"row height {rowHeight} m x {meshes.Rows} row(s) = walls {meshes.WallHeight} m\n");
+            sb.Append($"[WALK] level {currentLevel}: {parsedLevel.Width}x{parsedLevel.Height}, cell {cellSize:0.###} m, " +
+                      $"row height {rowHeight} m x {meshes.Rows} row(s), texel aspect {TexelAspect:0.###} = walls {meshes.WallHeight} m\n");
             sb.Append($"  open cells {meshes.OpenCells} (floor + ceiling quads), wall cells {meshes.WallCells}, " +
                       $"wall faces {meshes.WallFaces} (of them map edge {meshes.EdgeFaces}), vanishing walls {meshes.VanishingCells}\n");
             if (IsTextured)
@@ -755,7 +802,7 @@ namespace DreamForge.World
                 sb.Append($"  debug colours; ceiling: {(h.CeilingTile == -1 ? "sky (grey)" : "tile " + h.CeilingTile)}\n");
             sb.Append($"  spawn cell ({spawn.x}, {spawn.y}); doors {meshes.DoorCells}; items lying {play.Items.Count} " +
                       $"(carried by NPCs {play.CarriedItems}); inventory {inventory.Items.Count}\n  {SpriteStats}\n");
-            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches, locks) or pick up an item, I inventory ([ ] select, G drop), L on-screen log, Tab top-down view, Esc release\n");
+            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches, locks) or pick up an item, I inventory ([ ] select, G drop), L on-screen log, - = texel aspect, Tab top-down view, Esc release\n");
             sb.Append("  wall-type legend (map char, index, debug RGB, cells):");
             foreach (var kv in meshes.WallTypeCells)
                 sb.Append($"\n    {LevelReport.WallTypeChars[kv.Key]}  {kv.Key,2}  #{DebugPalette.Hex(DebugPalette.WallType(kv.Key))}  {kv.Value}");

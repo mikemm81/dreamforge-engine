@@ -101,12 +101,6 @@ namespace DreamForge.Diagnostics
             var levelFloors = floors.Where(f => f.level == lv.Index).ToArray();
             if (levelFaces.Length + levelFloors.Length == 0) { Debug.Log($"[CHECK] skipped: no named faces for level {lv.Index}"); return; }
             if (!loader.IsTextured) { Debug.LogWarning("[CHECK] skipped: the level is not textured"); return; }
-            float cell = loader.CellSize, row = loader.RowHeight;
-            if (!Mathf.Approximately(row, cell * RowTexels / FaceWidth))
-            {
-                Debug.LogWarning($"[CHECK] skipped: needs square texels (row height = 1.5 x cell); have cell {cell}, row {row}");
-                return;
-            }
 
             string resPath = DataPaths.Resolve(game, "RES4", localFolderOverride, out string error);
             string colorsPath = resPath == null ? null : DataPaths.Resolve(game, "COLORS", localFolderOverride, out error);
@@ -116,6 +110,17 @@ namespace DreamForge.Diagnostics
             string outDir = Path.Combine(Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Temp")), "DreamForgeShots", "facecheck");
             Directory.CreateDirectory(outDir);
 
+            // Walls, overlays and floors only: furniture and NPCs standing in front would cover them.
+            var sprites = loader.SpritesRoot;
+            bool spritesWereOn = sprites != null && sprites.activeSelf;
+            if (sprites != null) sprites.SetActive(false);
+            try { RunChecks(lv, levelFaces, levelFloors, res, pal, outDir); }
+            finally { if (sprites != null) sprites.SetActive(spritesWereOn); }
+        }
+
+        void RunChecks(Level lv, Face[] levelFaces, Floor[] levelFloors, ResFile res, Palette pal, string outDir)
+        {
+            float cell = loader.CellSize, row = loader.RowHeight;
             int rows = LevelTextures.Rows(lv.Header), pass = 0, fail = 0;
             var sb = new StringBuilder($"[CHECK] level {lv.Index}: named wall faces rendered at 1 pixel per texel vs decoded textures\n");
             foreach (var f in levelFaces)
@@ -185,7 +190,7 @@ namespace DreamForge.Diagnostics
                 // Far plane just behind the face: whatever shows through a cut-out pixel is the clear colour.
                 float dist = cell * 0.4f;
                 byte[] got = Render(centre - forward * dist, Quaternion.LookRotation(forward, Vector3.up),
-                                    w, h, row * rows / 2f, dist + 0.02f);
+                                    w, h, row * rows / 2f, dist + 0.02f, cell / (row * rows));
                 int diff = Compare(expected, got, out int maxDelta, out int firstAt);
                 bool upperChecked = rows == 2 && f.expectUpperLeft >= 0;
                 bool numbersOk = nl == f.expectLeft && nr == f.expectRight &&
@@ -215,7 +220,7 @@ namespace DreamForge.Diagnostics
                 for (int y = 0; y < TileTexels; y++)
                     Buffer.BlockCopy(tile, y * TileTexels * 4, expected, (TileTexels - 1 - y) * TileTexels * 4, TileTexels * 4);
                 var c = LevelGeometryBuilder.GridToWorld(floorCell.x + 0.5f, floorCell.y + 0.5f, cell, row * 0.5f);
-                byte[] got = Render(c, Quaternion.Euler(90f, 0f, 0f), TileTexels, TileTexels, cell / 2f, row);
+                byte[] got = Render(c, Quaternion.Euler(90f, 0f, 0f), TileTexels, TileTexels, cell / 2f, row, 1f);
                 int diff = Compare(expected, got, out int maxDelta, out int firstAt);
                 if (diff == 0) pass++; else fail++;
                 File.WriteAllBytes(Path.Combine(outDir, $"floor_level{lv.Index}.png"), SideBySide(got, expected, TileTexels, TileTexels));
@@ -248,8 +253,11 @@ namespace DreamForge.Diagnostics
             return o;
         }
 
-        /// <summary>Renders the level with an orthographic camera; returns RGBA, top row first.</summary>
-        static byte[] Render(Vector3 pos, Quaternion rot, int w, int h, float orthoSize, float far)
+        /// <summary>
+        /// Renders the level with an orthographic camera; returns RGBA, top row first. <paramref name="aspect"/> is
+        /// the world width / height in view, so the w x h pixels land one per texel whatever the texel aspect.
+        /// </summary>
+        static byte[] Render(Vector3 pos, Quaternion rot, int w, int h, float orthoSize, float far, float aspect)
         {
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 1 };
             var go = new GameObject("FacePixelCheck camera") { hideFlags = HideFlags.DontSave };
@@ -261,7 +269,7 @@ namespace DreamForge.Diagnostics
                 cam.enabled = false;
                 cam.orthographic = true;
                 cam.orthographicSize = orthoSize;
-                cam.aspect = w / (float)h;
+                cam.aspect = aspect;
                 cam.nearClipPlane = 0.01f;
                 cam.farClipPlane = far;
                 cam.allowHDR = false;
