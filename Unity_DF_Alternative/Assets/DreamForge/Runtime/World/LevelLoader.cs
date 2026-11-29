@@ -78,6 +78,15 @@ namespace DreamForge.World
         [SerializeField] Material material;
         [SerializeField] bool tintVanishingWalls = true;
 
+        [Header("Camera (live)")]
+        [Tooltip("Eye height as a fraction of one row. NOT FROM DATA: 0.5 puts the horizon halfway up a wall, " +
+                 "as in a raycaster that draws walls evenly above and below it. Was 0.6.")]
+        [SerializeField, Range(0.1f, 0.9f)] float eyeHeight = DefaultEyeHeight;
+        [Tooltip("Vertical field of view in degrees. NOT FROM DATA.")]
+        [SerializeField, Range(30f, 100f)] float verticalFov = 60f;
+
+        public const float DefaultEyeHeight = 0.5f;
+
         [Header("Player")]
         [Tooltip("Objects and NPCs stop the player (checked in the game: the bar, tables and chairs block).")]
         [SerializeField] bool spritesBlock = true;
@@ -313,6 +322,9 @@ namespace DreamForge.World
                               $"(dartboard width/height {texelAspect * 33f / 53f:0.00})");
             }
             DeriveCellSize();
+            if (player != null && (!Mathf.Approximately(player.Eye.transform.localPosition.y, rowHeight * eyeHeight) ||
+                                   !Mathf.Approximately(player.Eye.fieldOfView, verticalFov)))
+                ConfigurePlayer();
             if (!Mathf.Approximately(cellSize, builtCell) || !Mathf.Approximately(rowHeight, builtRow) ||
                 tintVanishingWalls != builtTint || textured != builtTextured)
                 Rebuild();
@@ -701,7 +713,8 @@ namespace DreamForge.World
             // Sized from one row so two-row levels don't make a giant player. The eye height is a guess.
             float height = rowHeight * 0.8f;
             float radius = rowHeight / 6f;   // 0.5 m at the default row height, whatever the cell width
-            player.Configure(height, radius, rowHeight * 0.6f);
+            player.Configure(height, radius, rowHeight * eyeHeight);
+            player.Eye.fieldOfView = verticalFov;
         }
 
         void PlaceTopDownCamera()
