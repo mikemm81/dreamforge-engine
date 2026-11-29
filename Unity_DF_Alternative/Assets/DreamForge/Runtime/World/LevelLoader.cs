@@ -62,6 +62,7 @@ namespace DreamForge.World
         [NonSerialized] GameInit init;
         [NonSerialized] ResFile res3;
         [NonSerialized] ItemTypes itemTypes;
+        [NonSerialized] NpcTypes npcTypes;
         [NonSerialized] LevelTextureCache spriteCache;
         readonly Inventory inventory = new Inventory();
 
@@ -219,6 +220,9 @@ namespace DreamForge.World
                 else Debug.LogWarning($"[WALK] no item sprites: {e4 ?? "no palette"}");
                 if (objectsPath != null) itemTypes = ItemTypes.Open(objectsPath);
                 else Debug.LogWarning($"[WALK] no item names: {e5}");
+                string npcsPath = DataPaths.Resolve(game, "NPCS.DAT", localFolderOverride, out string e6);
+                if (npcsPath != null) npcTypes = NpcTypes.Open(npcsPath);
+                else Debug.LogWarning($"[WALK] no NPC sprites: {e6}");
             }
             catch (Exception ex)
             {
@@ -228,7 +232,7 @@ namespace DreamForge.World
                 init = null;
             }
             textureCache = new LevelTextureCache(res4, palette, material);
-            spriteCache = res3 != null ? new LevelTextureCache(res3, palette, material) : null;
+            spriteCache = res3 != null ? new LevelTextureCache(res3, palette, material, spriteCanvas: true) : null;
         }
 
         void Update()
@@ -254,7 +258,7 @@ namespace DreamForge.World
             if (overlayMesh != null) Destroy(overlayMesh);
             textureCache?.Dispose();
             spriteCache?.Dispose();
-            if (itemQuad != null) Destroy(itemQuad);
+            if (spriteQuad != null) Destroy(spriteQuad);
         }
 
         // ---- geometry ----
@@ -286,7 +290,7 @@ namespace DreamForge.World
             Part("WallTops", meshes.WallTops, collide: false);   // only visible from above
             BuildDoors(settings);
             BuildOverlays(settings);
-            BuildItems(settings);
+            BuildSprites();
             PlaceTopDownCamera();
 
             if (IsTextured)
@@ -297,45 +301,104 @@ namespace DreamForge.World
             }
         }
 
-        Mesh itemQuad;
+        Mesh spriteQuad;
 
         /// <summary>
-        /// Items lying in the level, as sprites that turn to face the camera: the item type's shape (view 0) from
-        /// RES3, at one texel per wall texel, standing on <see cref="ItemFloorRow"/>.
+        /// INFERRED from data, not in docs: an object type's height offset (INIT, +8) is how many rows its
+        /// shape is lowered, negated. The 163 types with -64 have shapes ending on row 127 (2,694 of their
+        /// spawns), which -64 puts on the floor (row 191); the 20 with 0 end on row 191 already. The value 191
+        /// (17 types, shapes starting at row 0) is taken as "hangs from the ceiling".
         /// </summary>
-        void BuildItems(LevelGeometrySettings settings)
+        const int ObjectHangsFromCeiling = 191;
+
+        /// <summary>What <see cref="BuildSprites"/> drew in the current level (for tests and the summary).</summary>
+        public string SpriteStats { get; private set; } = "";
+        public int SpritesMissing { get; private set; }
+
+        /// <summary>
+        /// Items, objects and NPCs, as sprites that turn to face the camera: shape view 0 (frame 0) from RES3,
+        /// one texel per wall texel, the canvas centred on the spawn position. Vertical placement: items stand
+        /// on <see cref="ItemFloorRow"/>, objects follow their type's height offset
+        /// (<see cref="ObjectHangsFromCeiling"/>), NPCs stand on row 191 (documented). Visual only.
+        /// </summary>
+        void BuildSprites()
         {
-            if (spriteCache == null || init == null || itemTypes == null) return;
-            if (itemQuad == null)
+            SpriteStats = "";
+            SpritesMissing = 0;
+            if (spriteCache == null || init == null) return;
+            if (spriteQuad == null)
             {
-                // Unit quad, 64 x 192 texels: x -0.5..0.5, y so that texel row ItemFloorRow ends at 0.
-                float bottom = -(WallTexture.WallHeight - 1 - ItemFloorRow) / (float)WallTexture.WallHeight;
-                itemQuad = new Mesh { name = "Item quad", hideFlags = HideFlags.DontSave };
-                itemQuad.SetVertices(new[] { new Vector3(-0.5f, bottom, 0), new Vector3(0.5f, bottom, 0),
-                                             new Vector3(0.5f, bottom + 1, 0), new Vector3(-0.5f, bottom + 1, 0) });
-                itemQuad.SetUVs(0, new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) });
-                itemQuad.SetColors(new[] { Color.white, Color.white, Color.white, Color.white });
-                itemQuad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
-                itemQuad.RecalculateBounds();
+                // Unit quad: x -0.5..0.5, y -1..0, so the object's position is the top centre of the canvas.
+                spriteQuad = new Mesh { name = "Sprite quad", hideFlags = HideFlags.DontSave };
+                spriteQuad.SetVertices(new[] { new Vector3(-0.5f, -1, 0), new Vector3(0.5f, -1, 0),
+                                               new Vector3(0.5f, 0, 0), new Vector3(-0.5f, 0, 0) });
+                spriteQuad.SetUVs(0, new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) });
+                spriteQuad.SetColors(new[] { Color.white, Color.white, Color.white, Color.white });
+                spriteQuad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+                spriteQuad.RecalculateBounds();
             }
-            int shown = 0, noShape = 0;
-            foreach (var it in play.Items)
+            float texW = cellSize / WallTexture.WallWidth, texH = rowHeight / WallTexture.WallHeight;
+            var parent = new GameObject("Sprites");
+            parent.transform.SetParent(root.transform, false);
+            var missing = new List<string>();
+
+            GameObject Place(string name, int entry, Vector2 pos, float topY)
             {
-                if (it.Taken) continue;
-                var type = itemTypes[it.Type];
-                int entry = type == null ? -1 : init.ItemShapeBase + type.ShapeBase;
-                if (entry < 0 || entry >= res3.Entries.Count || !spriteCache.IsMasked(entry)) { noShape++; continue; }
-                var go = new GameObject($"Item {it.Type} {type.Name}");
-                go.transform.SetParent(root.transform, false);
-                go.transform.localPosition = LevelGeometryBuilder.GridToWorld(it.Position.x, it.Position.y, cellSize);
-                go.transform.localScale = new Vector3(cellSize / 2f, rowHeight, 1f);   // 64 texels wide, 192 high
-                go.AddComponent<MeshFilter>().sharedMesh = itemQuad;
+                var size = spriteCache.Size(entry);
+                var go = new GameObject(name);
+                go.transform.SetParent(parent.transform, false);
+                var at = LevelGeometryBuilder.GridToWorld(pos.x, pos.y, cellSize);
+                go.transform.localPosition = new Vector3(at.x, topY, at.z);
+                go.transform.localScale = new Vector3(size.x * texW, size.y * texH, 1f);
+                go.AddComponent<MeshFilter>().sharedMesh = spriteQuad;
                 go.AddComponent<MeshRenderer>().sharedMaterial = spriteCache.Material(entry);
                 go.AddComponent<Billboard>();
-                it.Sprite = go;
-                shown++;
+                return go;
             }
-            if (noShape > 0) Debug.LogWarning($"[WALK] level {currentLevel}: {noShape} item(s) without a drawable shape");
+
+            int items = 0, objects = 0, npcs = 0, noBody = 0;
+            if (itemTypes != null)
+                foreach (var it in play.Items)
+                {
+                    if (it.Taken) continue;
+                    var type = itemTypes[it.Type];
+                    int entry = type == null ? -1 : init.ItemShapeBase + type.ShapeBase;
+                    if (!spriteCache.IsDrawn(entry)) { missing.Add($"item {it.Type}"); continue; }
+                    it.Sprite = Place($"Item {it.Type} {type.Name}", entry, it.Position, (ItemFloorRow + 1) * texH);
+                    items++;
+                }
+            foreach (var o in play.Objects)
+            {
+                var type = o.Type >= 0 && o.Type < init.ObjectTypes.Length ? init.ObjectTypes[o.Type] : null;
+                int entry = type == null ? -1 : init.ObjectShapeBase + type.ShapeBase;
+                if (!spriteCache.IsDrawn(entry)) { missing.Add($"object {o.Type}"); continue; }
+                float top = type.HeightOffset == ObjectHangsFromCeiling ? meshes.WallHeight
+                          : (WallTexture.WallHeight + type.HeightOffset) * texH;
+                o.Sprite = Place($"Object {o.Type}", entry, o.Position, top);
+                objects++;
+            }
+            if (npcTypes != null)
+                foreach (var n in play.Npcs)
+                {
+                    var type = npcTypes[n.Type];
+                    if (type == null) { missing.Add($"npc {n.Type}"); continue; }
+                    // INFERRED from data, not in docs: NPC types with no views or no collision radius (Drizzt,
+                    // Matron Mother, Galeb Duhr, two priestesses) are script characters with no body of their own.
+                    if (type.Views == 0 || type.Radius == 0) { noBody++; continue; }
+                    // View 0 of frame 0; if that is an empty stub (Spider Mage draws only views 2-4), the first
+                    // drawn view of frame 0.
+                    int entry = -1;
+                    for (int v = 0; v < Math.Max(1, type.Views) && entry < 0; v++)
+                        if (spriteCache.IsDrawn(init.NpcShapeBase + type.ShapeBase + v)) entry = init.NpcShapeBase + type.ShapeBase + v;
+                    if (entry < 0) { missing.Add($"npc {n.Type}"); continue; }
+                    string carried = n.Carried.Count > 0 ? $" carrying {string.Join(", ", n.Carried)}" : "";
+                    n.Sprite = Place($"NPC {n.Type} {type.Name}{carried}", entry, n.Position, WallTexture.WallHeight * texH);
+                    npcs++;
+                }
+            SpritesMissing = missing.Count;
+            SpriteStats = $"sprites: {items} items, {objects} objects, {npcs} NPCs ({noBody} with no body); missing shapes {missing.Count}";
+            if (missing.Count > 0)
+                Debug.LogWarning($"[WALK] level {currentLevel}: no drawable shape for {string.Join(", ", missing.Distinct())}");
         }
 
         /// <summary>Switch and lock pictures on their wall faces (textured mode only).</summary>
@@ -612,7 +675,7 @@ namespace DreamForge.World
             else
                 sb.Append($"  debug colours; ceiling: {(h.CeilingTile == -1 ? "sky (grey)" : "tile " + h.CeilingTile)}\n");
             sb.Append($"  spawn cell ({spawn.x}, {spawn.y}); doors {meshes.DoorCells}; items lying {play.Items.Count} " +
-                      $"(carried by NPCs {play.CarriedItems}); inventory {inventory.Items.Count}\n");
+                      $"(carried by NPCs {play.CarriedItems}); inventory {inventory.Items.Count}\n  {SpriteStats}\n");
             sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches, locks) or pick up an item, L on-screen log, Tab top-down view, Esc release\n");
             sb.Append("  wall-type legend (map char, index, debug RGB, cells):");
             foreach (var kv in meshes.WallTypeCells)

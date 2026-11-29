@@ -20,10 +20,17 @@ namespace DreamForge.World
         readonly Material baseMaterial;
         readonly Dictionary<int, Texture2D> textures = new Dictionary<int, Texture2D>();
         readonly Dictionary<int, Material> materials = new Dictionary<int, Material>();
+        readonly HashSet<int> stubs = new HashSet<int>();
+        readonly bool spriteCanvas;
 
         /// <param name="res4">RES4; may be null when only White is needed (debug colours).</param>
-        public LevelTextureCache(ResFile res4, Palette palette, Material baseMaterial)
+        /// <param name="spriteCanvas">
+        /// True for sprites (RES3): a column shape keeps its own canvas (NPCs are 104 texels wide) instead of
+        /// being cut to the 64 x 192 of a masked wall.
+        /// </param>
+        public LevelTextureCache(ResFile res4, Palette palette, Material baseMaterial, bool spriteCanvas = false)
         {
+            this.spriteCanvas = spriteCanvas;
             res = res4;
             this.palette = palette;
             this.baseMaterial = baseMaterial;
@@ -57,6 +64,11 @@ namespace DreamForge.World
             if (textures.TryGetValue(key, out var t)) return t;
             if (key == LevelTextures.Placeholder || res == null || palette == null)
                 t = Make(2, 2, new byte[] { 255, 0, 255, 255, 40, 0, 40, 255, 40, 0, 40, 255, 255, 0, 255, 255 }, "placeholder");
+            else if (IsMasked(key) && spriteCanvas)
+            {
+                byte[] rgba = SpriteRgba(key, out int w, out int h);
+                t = Make(w, h, rgba, $"RES3 entry {key} (sprite)");
+            }
             else if (IsMasked(key))
                 t = Make(WallTexture.WallWidth, WallTexture.WallHeight, MaskedWallRgba(key), $"RES4 entry {key} (masked)");
             else
@@ -66,6 +78,34 @@ namespace DreamForge.World
             }
             textures[key] = t;
             return t;
+        }
+
+        /// <summary>True when the key is a column shape with drawn pixels (not an empty stub). Decodes it.</summary>
+        public bool IsDrawn(int key)
+        {
+            if (!IsMasked(key)) return false;
+            Texture(key);
+            return !stubs.Contains(key);
+        }
+
+        /// <summary>Texture size in texels (decodes the entry).</summary>
+        public Vector2Int Size(int key)
+        {
+            var t = Texture(key);
+            return new Vector2Int(t.width, t.height);
+        }
+
+        /// <summary>A column shape on its own canvas (at least 192 rows), top row first.</summary>
+        byte[] SpriteRgba(int key, out int w, out int h)
+        {
+            var e = res.Entries[key];
+            var r = ResCompression.Decode(res.ReadPayload(e), e.Compression, (int)e.DecodedSize, out byte[] data);
+            if (!r.Ok) throw new System.IO.InvalidDataException($"entry {key}: {r.Message}");
+            if (ColumnShape.IsStub(data)) { stubs.Add(key); w = h = 1; return new byte[4]; }
+            var s = ColumnShape.Decode(data);
+            w = s.Width;
+            h = s.Height;
+            return s.ToRgba(palette);
         }
 
         /// <summary>

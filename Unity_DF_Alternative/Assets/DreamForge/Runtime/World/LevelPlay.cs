@@ -61,6 +61,26 @@ namespace DreamForge.World
         public GameObject Sprite;
     }
 
+    /// <summary>An NPC at its spawn (drawn only; no behaviour yet).</summary>
+    public sealed class WorldNpc
+    {
+        public int Type;
+        public Vector2 Position;
+        public int Facing;
+        /// <summary>Items spawned at this NPC's exact position: carried by it (documented).</summary>
+        public readonly List<int> Carried = new List<int>();
+        public GameObject Sprite;
+    }
+
+    /// <summary>A static object at its spawn (furniture, pillars and so on; drawn only).</summary>
+    public sealed class WorldObject
+    {
+        public int Type;
+        public Vector2 Position;
+        public int Facing;
+        public GameObject Sprite;
+    }
+
     public sealed class LevelPlay
     {
         /// <summary>Documented: target level 99 in M is the world map (not implemented).</summary>
@@ -81,6 +101,13 @@ namespace DreamForge.World
         readonly ItemTypes itemTypes;
         readonly List<WorldItem> items = new List<WorldItem>();
         public IReadOnlyList<WorldItem> Items => items;
+        readonly List<WorldNpc> npcs = new List<WorldNpc>();
+        readonly List<WorldObject> objects = new List<WorldObject>();
+        public IReadOnlyList<WorldNpc> Npcs => npcs;
+        public IReadOnlyList<WorldObject> Objects => objects;
+
+        /// <summary>Documented: a spawn's position is its cell plus the u16 fraction / 65536, in grid units.</summary>
+        static Vector2 SpawnPosition(Spawn s) => new Vector2(s.X + s.XFraction / 65536f, s.Y + s.YFraction / 65536f);
         /// <summary>Item spawns at an NPC's exact position: carried by that NPC (documented), not lying about.</summary>
         public int CarriedItems { get; private set; }
         /// <summary>Everything that happened, newest last (also sent to the console with a [PLAY] prefix).</summary>
@@ -91,15 +118,27 @@ namespace DreamForge.World
             lv = level;
             this.inventory = inventory ?? new Inventory();
             this.itemTypes = itemTypes;
-            var npcAt = new HashSet<(int, int, int, int)>();
-            foreach (var n in lv.NpcSpawns ?? Array.Empty<Spawn>()) npcAt.Add((n.X, n.XFraction, n.Y, n.YFraction));
+            var npcAt = new Dictionary<(int, int, int, int), WorldNpc>();
+            foreach (var n in lv.NpcSpawns ?? Array.Empty<Spawn>())
+            {
+                var w = new WorldNpc { Type = n.Type, Position = SpawnPosition(n), Facing = n.Facing };
+                npcs.Add(w);
+                if (!npcAt.ContainsKey((n.X, n.XFraction, n.Y, n.YFraction))) npcAt[(n.X, n.XFraction, n.Y, n.YFraction)] = w;
+            }
+            foreach (var o in lv.ObjectSpawns ?? Array.Empty<Spawn>())
+                objects.Add(new WorldObject { Type = o.Type, Position = SpawnPosition(o), Facing = o.Facing });
             foreach (var sp in lv.ItemSpawns ?? Array.Empty<Spawn>())
             {
-                if (npcAt.Contains((sp.X, sp.XFraction, sp.Y, sp.YFraction))) { CarriedItems++; continue; }
+                if (npcAt.TryGetValue((sp.X, sp.XFraction, sp.Y, sp.YFraction), out var holder))
+                {
+                    holder.Carried.Add(sp.Type);
+                    CarriedItems++;
+                    continue;
+                }
                 items.Add(new WorldItem
                 {
                     Type = sp.Type,
-                    Position = new Vector2(sp.X + sp.XFraction / 65536f, sp.Y + sp.YFraction / 65536f),
+                    Position = SpawnPosition(sp),
                 });
             }
             foreach (var r in lv.Records)

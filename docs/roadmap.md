@@ -15,13 +15,17 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 9. On-screen play log (L)
 10. Spot check: one level per wall set (0, 40, 18, 47, 36, 9, 33, 21, 49, 42, 30, 44, 14, 45 for sets 0–13), rendered from the spawn. All 14 look coherent with no placeholder quads. Level 45's lower right (x 6–13, y 6–13) is open up to the map edge, so the dark map-edge debug faces show there.
 11. Items, inventory and locks: items lie in the level as sprites, E picks them up (kept across levels), and a lock opens with its key. Walked through on level 21: switch, silver moon key, lock, door.
+12. Set wall (trigger operation 4): secret walls open and close (levels 10, 24, 30, 35), and the geometry is rebuilt.
+13. NPCs and objects drawn as sprites at their spawns (759 NPC and 5,678 object spawns, 0 missing shapes), standing on the floor or hanging from the ceiling. They are only drawn, with no behaviour yet.
 
 ## Next
 
 - **Kind 0 records ("decals").** 173 in M, all face 0, position 0, flags 0x10, with the high byte of 0x08 on a wall texture. Not wall pictures; meaning unknown.
 - **Overlay half.** Which half of the face an even overlay position is on is not settled (`WallOverlays.EvenPositionHalf`); check level 1's pictures in the game.
 - **Sky.** Levels with ceiling tile −1 show the background colour and no ceiling; sky art is not drawn yet.
-- **Other trigger operations.** Effects, set wall, sound, music, text, plot flags, cutscenes, events and NPC spawns are logged but not run.
+- **Other trigger operations.** Effects, sound, music, text, plot flags, cutscenes, events and NPC spawns are logged but not run.
 - **World map.** Exits to level 99 (the world map) are logged and ignored.
 - **Map edges.** Some levels (for example 45) are open up to the edge of the grid, where we draw dark debug faces. What the game shows there is unknown (sky, nothing, or unreachable).
-- **Inventory screen**, dropping items, keys being used up, and items carried by NPCs (20 in M, after NPCs exist).
+- **Inventory screen**, dropping items, and keys being used up. Items carried by NPCs (20 in M) are kept on their NPC but not drawn.
+- **Sprite views and animation.** Every sprite shows view 0 of frame 0. Turning to the spawn's facing (0–7) against the viewer, and animated objects (frames > 0), are not done.
+- **Stacking.** Items lying on furniture (object stacking height, INIT +7) are drawn on the floor.

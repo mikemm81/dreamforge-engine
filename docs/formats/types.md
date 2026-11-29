@@ -91,4 +91,13 @@ An item lying on the floor is drawn with shape *item base* + *shape base* (view 
 | Stacking height (`u8`) | +7 | – |
 | Height offset (`s16`) | +8 *(likely)* | – |
 
+Drawing objects and NPCs *(likely)*:
+- **Object height offset.** This is inferred from M's data and checked only in renders. The offset (+8) appears to be how many rows the shape is lowered, negated.
+  - 163 types have −64. Their shapes end on row 127, so −64 puts them on the floor.
+  - 20 types have 0, and their shapes end on row 191 already.
+  - 17 types have 191, and their shapes start at row 0. These hang from the ceiling (stalactites, lamps). On two-row levels they hang from the top of the upper row.
+- **NPC placement.** An NPC's 104-wide canvas is centred on its spawn and stands on row 191. Flyers are drawn higher in the shape itself.
+- **NPC types with no body.** Five types have 0 views or radius 0, are spawned in M, and are left undrawn: Drizzt, Matron Mother, Galeb Duhr and two priestesses. They look like script characters.
+- **Stub views.** Spider Mage's views 0, 1 and 5 are empty stubs, so the engine falls back to its first drawn view.
+
 Object types have no names. Effect types are 7-byte records: shape base at +0, views at +4, frames at +5.
