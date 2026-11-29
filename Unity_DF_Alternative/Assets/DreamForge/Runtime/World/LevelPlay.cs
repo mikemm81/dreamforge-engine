@@ -101,6 +101,8 @@ namespace DreamForge.World
         readonly Inventory inventory;
         readonly ItemTypes itemTypes;
         readonly List<WorldItem> items = new List<WorldItem>();
+        /// <summary>The level this play state belongs to (changed in place by set wall and the enabled flags).</summary>
+        public Level Level => lv;
         public IReadOnlyList<WorldItem> Items => items;
         readonly List<WorldNpc> npcs = new List<WorldNpc>();
         readonly List<WorldObject> objects = new List<WorldObject>();
@@ -375,6 +377,15 @@ namespace DreamForge.World
 
         /// <summary>Raised when a trigger list changes a cell's wall type; the loader rebuilds the geometry.</summary>
         public event Action<Vector2Int> WallChanged;
+
+        /// <summary>Door states (true = open) kept while the level isn't loaded.</summary>
+        public readonly Dictionary<Vector2Int, bool> SavedDoorStates = new Dictionary<Vector2Int, bool>();
+
+        /// <summary>Remembers whether each door is open (or opening), before its objects are destroyed.</summary>
+        public void SaveDoorStates()
+        {
+            foreach (var kv in doors) if (kv.Value != null) SavedDoorStates[kv.Key] = kv.Value.WantsOpen;
+        }
 
         /// <summary>Forgets the door objects (the loader re-adds them on a rebuild).</summary>
         public void ClearDoors() => doors.Clear();

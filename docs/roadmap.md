@@ -19,15 +19,17 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 13. NPCs and objects drawn as sprites at their spawns (759 NPC and 5,678 object spawns, 0 missing shapes), standing on the floor or hanging from the ceiling. They are only drawn, with no behaviour yet.
 14. Inventory list (I) and dropping items (G). A dropped key no longer opens its lock until it is picked up again.
 15. Sprite facing: NPCs and objects show the view for their spawn facing and the viewer's angle.
+16. Level state kept across level changes for the session: doors, set walls, enabled flags, and picked-up and dropped items. Exits within a level (level 24's teleport) keep it too. Nothing is written to disk yet.
 
 ## Next
 
 - **Kind 0 records ("decals").** 173 in M, all face 0, position 0, flags 0x10, with the high byte of 0x08 on a wall texture. Not wall pictures; meaning unknown.
 - **Overlay half.** Which half of the face an even overlay position is on is not settled (`WallOverlays.EvenPositionHalf`); check level 1's pictures in the game.
 - **Sky.** Levels with ceiling tile −1 show the background colour and no ceiling; sky art is not drawn yet.
+- **Show text, sound and plot flags (operations 5, 7–10) are unused in M's levels.** No trigger list in M uses them, and examine spots carry a picture number, not text. Their arguments (y, x, argument, argument 2) can't be pinned down from M's data, so they stay logged. They need *Stone Prophet* or *Strahd* data, or a DOSBox check. Operation 12 (raise an event, 11 uses, argument 2–42) is handled by the program.
 - **Other trigger operations.** Effects, sound, music, text, plot flags, cutscenes, events and NPC spawns are logged but not run.
 - **World map.** Exits to level 99 (the world map) are logged and ignored.
 - **Map edges.** Some levels (for example 45) are open up to the edge of the grid, where we draw dark debug faces. What the game shows there is unknown (sky, nothing, or unreachable).
-- **Inventory screen** with the game's icons, and keys being used up. Dropped items are lost when you leave the level, because level state isn't saved yet. Items carried by NPCs (20 in M) are kept on their NPC but not drawn.
+- **Inventory screen** with the game's icons, and keys being used up. Level state lasts for the Play session; saving it to disk is not done. Items carried by NPCs (20 in M) are kept on their NPC but not drawn.
 - **Sprite animation.** NPCs and objects show frame 0 of the view for their facing. Animated objects (frames > 0) and items lying in other views are not done.
 - **Stacking.** Items lying on furniture (object stacking height, INIT +7) are drawn on the floor.

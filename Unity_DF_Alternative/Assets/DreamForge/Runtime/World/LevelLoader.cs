@@ -149,13 +149,33 @@ namespace DreamForge.World
         /// automatic choice) facing <paramref name="yaw"/> degrees (0 = towards y+1). Returns false if the
         /// level can't be read (the current one stays).
         /// </summary>
+        /// <summary>
+        /// Every level entered this session, as the player left it. Documented: the game saves each level's
+        /// state separately (docs/formats/levels.md, "Saved levels"), so a level is read from LEVELS.DAT only
+        /// on the first visit. Cleared when Play stops (nothing is written to disk).
+        /// </summary>
+        readonly Dictionary<int, LevelPlay> visited = new Dictionary<int, LevelPlay>();
+
+        /// <summary>Levels kept with their state (for tests).</summary>
+        public int VisitedLevels => visited.Count;
+
+        /// <summary>Forgets every visited level's state, so each is read afresh on its next visit.</summary>
+        public void ForgetVisitedLevels() => visited.Clear();
+
         public bool LoadLevel(int number, Vector2Int? cell, float yaw)
         {
             Level next;
+            // Keep the level being left as it is now (doors, walls, records, items) for when the player returns.
+            play?.SaveDoorStates();
+            bool returning = visited.TryGetValue(number, out var kept);
             try
             {
-                next = levelsFile.ReadLevel(number, LevelLayout.ForGame(game));
-                foreach (var w in next.Warnings) Debug.LogWarning($"[WALK] level {number}: {w}");
+                if (returning) next = kept.Level;
+                else
+                {
+                    next = levelsFile.ReadLevel(number, LevelLayout.ForGame(game));
+                    foreach (var w in next.Warnings) Debug.LogWarning($"[WALK] level {number}: {w}");
+                }
             }
             catch (Exception ex)
             {
@@ -170,12 +190,17 @@ namespace DreamForge.World
             var ignored = new List<string>();
             doorCells = LevelPlay.DoorCells(parsedLevel, ignored);
             foreach (var w in ignored) Debug.LogWarning($"[WALK] level {number}: {w}");
-            play = new LevelPlay(parsedLevel, inventory, itemTypes);
-            play.ExitTaken += t => pendingExit = t;
-            play.ItemTaken += it => { if (it.Sprite != null) it.Sprite.SetActive(false); };
-            play.Said += screenLog.Add;
-            play.WallChanged += _ => wallsChanged = true;
-            play.ItemDropped += it => ItemSprite(it);
+            if (returning) play = kept;
+            else
+            {
+                play = new LevelPlay(parsedLevel, inventory, itemTypes);
+                play.ExitTaken += t => pendingExit = t;
+                play.ItemTaken += it => { if (it.Sprite != null) it.Sprite.SetActive(false); };
+                play.Said += screenLog.Add;
+                play.WallChanged += _ => wallsChanged = true;
+                play.ItemDropped += it => ItemSprite(it);
+                visited[number] = play;
+            }
             pendingExit = null;
             Build();
 
@@ -189,7 +214,7 @@ namespace DreamForge.World
             if (player == null) CreatePlayer(spawn, yaw);
             else player.Teleport(CellCentre(spawn) + Vector3.up * 0.05f, yaw);
             playerCell = spawn;   // arriving doesn't fire the cell's floor trigger or exit
-            screenLog.Add($"entered level {number} at ({spawn.x}, {spawn.y})");
+            screenLog.Add($"{(returning ? "returned to" : "entered")} level {number} at ({spawn.x}, {spawn.y})");
             LogSummary(spawn);
             return true;
         }
@@ -472,7 +497,7 @@ namespace DreamForge.World
         /// <summary>One moving piece per door cell. A rebuild keeps each door's open/closed state.</summary>
         void BuildDoors(LevelGeometrySettings settings)
         {
-            var was = new Dictionary<Vector2Int, bool>();
+            var was = new Dictionary<Vector2Int, bool>(play.SavedDoorStates);
             foreach (var kv in play.Doors) if (kv.Value != null) was[kv.Key] = kv.Value.WantsOpen;
             play.ClearDoors();
             foreach (var c in doorCells)
