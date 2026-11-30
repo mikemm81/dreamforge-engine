@@ -21,8 +21,12 @@ namespace DreamForge.World
     ///   left / forward / turn around right, strafe left / back / strafe right (its top middle button shows a
     ///   double arrow). The view zones follow the same grid, with "use" (E) in the middle.
     /// - The menu button is the small bar at the top right of the play screen.
-    /// NOT FROM DATA: where the zone boundaries are, the speeds, and each cursor's click point. They are live
-    /// settings to dial in against the game. The attack cursor waits on the combat milestone.
+    /// - Over an item lying in reach, or a wall switch, lock or examine spot, the cursor is the hand (11); a
+    ///   click picks the item up or uses the wall (E still does the same for what is in front).
+    /// OBSERVED in the original (DOSBox, black-box; docs/formats/images.md "Observed in the original"): movement
+    /// is smooth and continuous while a key is held, not stepped, so step mode is an option that is off.
+    /// NOT FROM DATA: where the zone boundaries are, the speeds, the hand's reach, and each cursor's click
+    /// point. They are live settings to dial in against the game. The attack cursor waits on combat.
     /// </summary>
     [DefaultExecutionOrder(-50)]   // before the player reads ExternalMove / ExternalTurn
     [RequireComponent(typeof(LevelLoader))]
@@ -42,15 +46,21 @@ namespace DreamForge.World
         public const int PointerCursor = 0, TalkCursor = 1, AttackCursor = 2, HandCursor = 11;
 
         [Header("View zones (live; fractions of the 3D view)")]
-        [SerializeField, Range(0.05f, 0.5f)] float leftColumnEnd = 0.3f;
-        [SerializeField, Range(0.5f, 0.95f)] float rightColumnStart = 0.7f;
-        [SerializeField, Range(0.05f, 0.5f)] float topRowEnd = 0.35f;
-        [SerializeField, Range(0.5f, 0.95f)] float bottomRowStart = 0.7f;
+        [SerializeField, Range(0.05f, 0.5f)] float leftColumnEnd = 0.3125f;   // OBSERVED in the original: 5/16
+        [SerializeField, Range(0.5f, 0.95f)] float rightColumnStart = 0.6875f;   // OBSERVED: 11/16
+        [SerializeField, Range(0.05f, 0.5f)] float topRowEnd = 0.3125f;   // OBSERVED: 5/16
+        [SerializeField, Range(0.5f, 0.95f)] float bottomRowStart = 0.6875f;   // OBSERVED: 11/16
         [Header("Speeds (live)")]
         [Tooltip("Mouse-held movement speed, as a multiple of walking speed.")]
         [SerializeField, Range(0.1f, 3f)] float moveSpeed = 1f;
         [Tooltip("Turning speed in degrees per second (mouse and keys).")]
-        [SerializeField, Range(10f, 360f)] float turnSpeed = 90f;
+        [SerializeField, Range(10f, 360f)] float turnSpeed = 53f;   // OBSERVED in the original: about 53 degrees a second
+        [Header("Movement style")]
+        [Tooltip("Off (default): smooth, continuous movement while the button is held, as observed in the original. " +
+                 "On: each click moves one cell or turns 90 degrees (a grid-crawler option, NOT what the original does).")]
+        [SerializeField] bool stepMovement;
+        [Tooltip("Step mode: seconds per step.")]
+        [SerializeField, Range(0.05f, 1f)] float stepSeconds = 0.3f;
         [Header("Developer")]
         [Tooltip("Free mouse look (FPS style): click locks the cursor, Esc releases. M toggles it.")]
         [SerializeField] bool freeMouseLook;
@@ -73,6 +83,15 @@ namespace DreamForge.World
         public string MenuMessage => menuMessage;
         public Zone Held => held;
         public bool FreeMouseLook { get => freeMouseLook; set => freeMouseLook = value; }
+        public bool StepMovement { get => stepMovement; set => stepMovement = value; }
+        public bool Stepping => stepping;
+
+        /// <summary>The mouse ray through GUI point <paramref name="p"/>, from the player's eye.</summary>
+        public Ray RayAt(Vector2 p) => loader.Player.Eye.ScreenPointToRay(new Vector3(p.x, Screen.height - p.y, 0));
+
+        /// <summary>Whether the hand cursor shows at <paramref name="p"/>: an item or usable wall in reach under it.</summary>
+        public bool HandAt(Vector2 p) =>
+            loader.Player != null && ViewRect().Contains(p) && loader.HandTarget(RayAt(p), out _, out _, out _);
 
         void Awake()
         {
@@ -137,9 +156,12 @@ namespace DreamForge.World
             if (Busy) return "busy";
             int slot = PortraitAt(p);
             if (slot >= 0) { party.OpenSheet(slot); return $"sheet {slot}"; }
+            if (PadAt(p) == Zone.None && HandAt(p))
+                return loader.HandClick(RayAt(p)) ? "hand: done" : "hand: nothing";
             var z = PadAt(p);
             if (z == Zone.None) z = ZoneAt(p);
             if (z == Zone.None) return "nothing";
+            if (stepMovement && IsContinuous(z)) { StartStep(z); return "step " + z; }
             if (z == Zone.TurnAroundLeft || z == Zone.TurnAroundRight) { loader.Player.TurnBy(z == Zone.TurnAroundLeft ? -180f : 180f); return z.ToString(); }
             if (z == Zone.Use) return loader.UseFacing() ? "used" : "nothing to use";
             held = z;
@@ -163,6 +185,7 @@ namespace DreamForge.World
             if (freeMouseLook || mouse == null) { held = Zone.None; return; }
             Vector2 p = mouse.position.ReadValue();
             p.y = Screen.height - p.y;   // to GUI coordinates
+            if (stepping) { AdvanceStep(); return; }
             if (mouse.leftButton.wasPressedThisFrame) Press(p);
             if (!mouse.leftButton.isPressed) held = Zone.None;
             else if (held != Zone.None)
@@ -173,6 +196,49 @@ namespace DreamForge.World
                 if (IsContinuous(z)) held = z;
             }
             Drive(held);
+        }
+
+        // ---- step mode (option, off by default) ----
+
+        bool stepping;
+        Vector3 stepTarget;
+        float stepYaw, stepTime, stepStartYaw;
+        Vector3 stepStart;
+
+        void StartStep(Zone z)
+        {
+            var t = loader.Player.transform;
+            float yaw = Mathf.Round(t.eulerAngles.y / 90f) * 90f;
+            stepStart = t.position;
+            stepStartYaw = t.eulerAngles.y;
+            stepYaw = yaw;
+            var cell = loader.WorldToCell(t.position);
+            var centre = new Vector3((cell.x + 0.5f) * loader.CellSize, t.position.y, (cell.y + 0.5f) * loader.CellSize);
+            Vector3 fwd = Quaternion.Euler(0, yaw, 0) * Vector3.forward, right = Quaternion.Euler(0, yaw, 0) * Vector3.right;
+            switch (z)
+            {
+                case Zone.Forward: stepTarget = centre + fwd * loader.CellSize; break;
+                case Zone.Back: stepTarget = centre - fwd * loader.CellSize; break;
+                case Zone.StrafeLeft: stepTarget = centre - right * loader.CellSize; break;
+                case Zone.StrafeRight: stepTarget = centre + right * loader.CellSize; break;
+                case Zone.TurnLeft: stepTarget = t.position; stepYaw = yaw - 90f; break;
+                case Zone.TurnRight: stepTarget = t.position; stepYaw = yaw + 90f; break;
+            }
+            stepTime = 0;
+            stepping = true;
+        }
+
+        void AdvanceStep()
+        {
+            var player = loader.Player;
+            stepTime += Time.deltaTime / stepSeconds;
+            float k = Mathf.Clamp01(stepTime);
+            float yaw = Mathf.LerpAngle(stepStartYaw, stepYaw, k);
+            player.transform.rotation = Quaternion.Euler(0, yaw, 0);
+            var want = Vector3.Lerp(stepStart, stepTarget, k) - player.transform.position;
+            want.y = 0;
+            if (want.sqrMagnitude > 1e-8f) player.Move(want);   // with collision: a wall ends the step early
+            if (k >= 1f) stepping = false;
         }
 
         static bool IsContinuous(Zone z) => z == Zone.Forward || z == Zone.Back || z == Zone.TurnLeft || z == Zone.TurnRight ||
@@ -286,6 +352,7 @@ namespace DreamForge.World
         {
             if (Busy || freeMouseLook) return PointerCursor;
             if (MenuRect().Contains(p) || PortraitAt(p) >= 0) return HandCursor;
+            if (held == Zone.None && PadAt(p) == Zone.None && HandAt(p)) return HandCursor;
             var z = held != Zone.None ? held : PadAt(p);
             if (z == Zone.None) z = ZoneAt(p);
             switch (z)

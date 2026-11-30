@@ -225,6 +225,20 @@ namespace DreamForge.World
         /// switches without flag 4 are pictures only (level 1's banners). A lock needs its key item (0x06),
         /// and there is no inventory yet. Returns true if anything was there to use.
         /// </summary>
+        /// <summary>Whether <see cref="Use"/> would do something on face <paramref name="face"/> of
+        /// <paramref name="c"/> (an enabled switch with a list, an enabled lock, an examine spot). No side effects.</summary>
+        public bool CanUse(Vector2Int c, int face)
+        {
+            foreach (var r in At(c))
+            {
+                if (r.Face != face) continue;
+                if (r.Kind == RecordKind.WallSwitch && r.Enabled && r.Trigger >= 0) return true;
+                if (r.Kind == RecordKind.Lock && r.Enabled) return true;
+                if (r.Kind == RecordKind.Examine) return true;
+            }
+            return false;
+        }
+
         public bool Use(Vector2Int c, int face)
         {
             foreach (var r in At(c))
@@ -277,12 +291,18 @@ namespace DreamForge.World
                 if (dist > 0.35f && Vector2.Dot(d / dist, gridForward.normalized) < 0.5f) continue;
                 if (dist < bestD) { bestD = dist; best = it; }
             }
-            if (best == null) return null;
-            best.Taken = true;
-            inventory.Add(best.Type);
-            Say($"picked up the {ItemName(best.Type)} (item {best.Type})");
-            ItemTaken?.Invoke(best);
-            return best;
+            return best != null && Take(best) ? best : null;
+        }
+
+        /// <summary>Picks up <paramref name="it"/> (the hand cursor clicked on it). False if it is already taken.</summary>
+        public bool Take(WorldItem it)
+        {
+            if (it == null || it.Taken) return false;
+            it.Taken = true;
+            inventory.Add(it.Type);
+            Say($"picked up the {ItemName(it.Type)} (item {it.Type})");
+            ItemTaken?.Invoke(it);
+            return true;
         }
 
         /// <summary>

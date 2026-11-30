@@ -842,6 +842,77 @@ namespace DreamForge.World
         }
 
         /// <summary>Uses the wall face the player looks at, if it is within reach (E).</summary>
+        /// <summary>How far the hand cursor reaches, in cells from the player (horizontal). NOT FROM DATA.</summary>
+        public const float HandReach = 1.5f;
+
+        /// <summary>
+        /// What the mouse <paramref name="ray"/> points at within <see cref="HandReach"/>: the nearest item lying in
+        /// the level (its sprite), or a wall face with a switch, lock or examine spot. A wall in front of an item
+        /// hides it. Returns false if neither.
+        /// </summary>
+        public bool HandTarget(Ray ray, out WorldItem item, out Vector2Int cell, out int face)
+        {
+            item = null; cell = default; face = -1;
+            if (play == null || player == null) return false;
+            float reach = HandReach * cellSize;
+            float wallDist = float.MaxValue;
+            bool wallHit = false;
+            foreach (var h in Physics.RaycastAll(ray, reach * 2f).OrderBy(h => h.distance))
+            {
+                if (blockersParent != null && h.collider.transform.IsChildOf(blockersParent.transform)) continue;   // not objects
+                if (h.collider.GetComponentInParent<FirstPersonController>() != null) continue;
+                wallDist = h.distance;
+                if (Mathf.Abs(h.normal.y) <= 0.5f && HorizontalDistance(h.point) <= reach)
+                {
+                    cell = WorldToCell(h.point - h.normal * 0.05f);
+                    face = LevelTextures.FaceTowards(Mathf.RoundToInt(h.normal.x), Mathf.RoundToInt(h.normal.z));
+                    wallHit = play.CanUse(cell, face);
+                }
+                break;
+            }
+            float best = float.MaxValue;
+            foreach (var it in play.Items)
+            {
+                if (it.Taken || it.Sprite == null) continue;
+                if (!SpriteHit(it.Sprite.transform, ray, out float d) || d > wallDist || d >= best) continue;
+                if (HorizontalDistance(it.Sprite.transform.position) > reach) continue;
+                best = d;
+                item = it;
+            }
+            if (item != null) return true;
+            if (!wallHit) { face = -1; return false; }
+            return true;
+        }
+
+        /// <summary>Whether <paramref name="ray"/> meets a drawn (not transparent) pixel of a sprite card.</summary>
+        static bool SpriteHit(Transform t, Ray ray, out float dist)
+        {
+            dist = 0;
+            var plane = new Plane(t.forward, t.position);
+            if (!plane.Raycast(ray, out dist)) return false;
+            var local = t.InverseTransformPoint(ray.GetPoint(dist));   // the quad is x -0.5..0.5, y -1..0
+            float u = local.x + 0.5f, v = local.y + 1f;
+            if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+            var tex = t.GetComponent<Renderer>()?.sharedMaterial?.mainTexture as Texture2D;
+            if (tex == null || !tex.isReadable) return true;
+            return tex.GetPixel((int)(u * tex.width), (int)(v * tex.height)).a > 0.1f;
+        }
+
+        float HorizontalDistance(Vector3 p)
+        {
+            var d = p - player.transform.position;
+            d.y = 0;
+            return d.magnitude;
+        }
+
+        /// <summary>The hand cursor clicked along <paramref name="ray"/>: picks up the item or uses the wall it points at.</summary>
+        public bool HandClick(Ray ray)
+        {
+            if (!HandTarget(ray, out var item, out var cell, out int face)) return false;
+            if (item != null) return play.Take(item);
+            return play.Use(cell, face);
+        }
+
         public bool UseFacing()
         {
             // A wall in reach first (switches, locks, examine spots), then an item in front of the player.

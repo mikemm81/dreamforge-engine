@@ -68,6 +68,16 @@ Found by looking at the pictures with palette 0, and measured from their own bla
   | 12, 13 | two small figures (not identified) |
 
   The movement arrows are the arrow pad's eight. Not in the data: where the view's movement zones are, and each cursor's click point.
+- **Observed in the original (DOSBox, black-box).** I drove the game with synthetic key and mouse input and found the cursor in screenshots by template matching against `RES0` 58.
+  - **Movement is smooth and continuous** while a key or the mouse button is held: frames 140 ms apart show the room receding gradually, with no whole-cell jumps.
+  - **Hovering over the 3D view always shows the pointer.** The arrow cursor appears only while the left button is held.
+  - **The held zones are a 3 × 3 grid**, the same layout as the arrow pad: turn left / forward / turn right; turn around left / pointer / turn around right; strafe left / back / strafe right. Boundaries are at 5/16 and 11/16 of the view in both directions (±1/32).
+  - **Turning is about 53° per second**, measured on the compass strip. Holding the turn-around zone turns continuously, not a single 180°.
+  - **The compass:** W is our yaw 180, N is yaw 270, E is yaw 0.
+  - **The opening screen confirms:** the women's portrait offset (+48), and that party slots fill the portrait boxes left to right. HP is a vertical orange bar beside each portrait, with no names. Hand-slot icons sit above each portrait.
+  - **The play-screen frame is purple** in the original, so its palette is not palette 0.
+  - **Sprites look about 0.7 as tall** relative to walls as ours (chairs, bar). Not yet acted on.
+  - **Not observed:** pickup and the hand cursor in the original (no item was reached), and walking speed.
 - **`RES2` entry 90 looks like the frame of the character screen.** It has a black 150 × 203 box at (4, 7) and stone text panels.
   - The pieces that go in it are separate pictures in `RES2`: wooden mannequins with equipment slots (human, entry 12 on, and centaur), 80 pixels wide; a 4 × 3 grid of 12 slots; a pouch; stone panels.
   - Where each piece sits on the screen is not in the data (a fork), so the engine keeps its own character sheet layout.
