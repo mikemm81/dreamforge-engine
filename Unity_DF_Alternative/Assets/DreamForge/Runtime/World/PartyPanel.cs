@@ -257,7 +257,8 @@ namespace DreamForge.World
             Row(Title(c.Name), gold, label, lh);
             Row($"{SexName(c)} {RaceName(c)}, {AlignmentName(c)}", pale, small, sh);
             Row(ClassLine(c), pale, small, sh);
-            Row($"{HpLabel} {c.HitPoints}/{c.MaxHitPoints}    {text?[57] ?? "A.C."} {c.BaseArmourClass} (base)    THAC0 {c.Thac0}", pale, small, sh);
+            Row($"{HpLabel} {c.HitPoints}/{c.MaxHitPoints}    THAC0 {c.Thac0}", pale, small, sh);
+            Row($"{text?[57] ?? "A.C."} {ArmourClass.Compute(c, loader.ItemTypes)}", pale, small, sh);
             string xp = string.Join(" / ", Enumerable.Range(0, Character.Classes).Where(i => c.ClassIds[i] >= 0).Select(i => c.Experience[i].ToString("N0")));
             Row($"{text?[61] ?? "TOTAL XP"} {xp}", pale, small, sh);
             ty += 6;

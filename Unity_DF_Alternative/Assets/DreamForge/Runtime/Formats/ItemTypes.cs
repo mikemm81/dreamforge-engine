@@ -12,6 +12,10 @@ namespace DreamForge.Formats
         public int Index;
         public string Name;
         public int ShapeBase, Views, Icon, Kind;
+        /// <summary>+0x34, s8: armour class change when worn (INFERRED, see docs/formats/types.md).</summary>
+        public int ArmourClass;
+        /// <summary>+0x37: magic plus (documented).</summary>
+        public int MagicPlus;
     }
 
     public sealed class ItemTypes
@@ -55,6 +59,8 @@ namespace DreamForge.Formats
                     Views = b[o + 0x2A],
                     Icon = b[o + 0x2D] | b[o + 0x2E] << 8,
                     Kind = b[o + 0x2F],
+                    ArmourClass = (sbyte)b[o + 0x34],
+                    MagicPlus = b[o + 0x37],
                 };
             }
             return new ItemTypes(t);

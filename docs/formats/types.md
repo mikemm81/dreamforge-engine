@@ -69,11 +69,18 @@ Wall set *s* is the block of entries from table entry *s* up to, but not includi
 | 0x2F | `u8` | kind |
 | 0x30 | `u8` | weight *(likely)* |
 | 0x31 | `s8` | container number |
+| 0x34 | `s8` | armour class change when worn *(likely)* |
 | 0x35 | `u8` | hands needed *(likely)* |
 | 0x36 | `u8` | speed *(likely)* |
 | 0x37 | `u8` | magic plus |
 | 0x38–0x3A | `u8` ×3 | damage: dice, sides, bonus |
 | 0x3B–0x3D | `u8` ×3 | the same against large creatures *(the bonus is unconfirmed)* |
+
+**Armour class *(likely)*.** Byte 0x34 (`s8`) is non-zero only on armour (35 items), shields (6), three helms and the protection items (a ring, bracers, gauntlets, cloaks).
+- Its values match the published AD&D table: leather and padded −2 (AC 8), ring mail −3, chain and elven chain −5, banded and bronze plate −6, plate −7, shield −1. The exception is scale mail, −5 here and AC 6 in the rules.
+- The magic plus (0x37) appears to make armour and shields better. Drizzt's chain mail (item 349) is −5 with +4, as in his published mithral chain mail +4.
+- **Unclear (fork):** the cloaks of protection hold −1 with a plus of 1 or 2, and the ring of protection −1 with 0, so how a cloak's or ring's plus counts is not known. The engine applies the plus to armour and shields only.
+- The engine also uses the published dexterity adjustment, which is not from the game data.
 
 The inventory icon is a `RES1` entry, a 16 × 32 picture *(likely)*. 13 of 14 items checked show what their names say: swords (Twinkle glowing blue), armour, helms, shield, bow, potion, the Guenhwyvar figurine. The mage spell book has icon 0, a sack, so that one is unsure.
 
