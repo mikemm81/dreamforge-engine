@@ -15,6 +15,7 @@ Python 3, standard library only. Run them with `python3 -I`. They read your own 
 | `dfa_dump.py info\|check\|frames\|raw ...` | `.DFA` cutscenes (*Menzoberranzan*, *Stone Prophet*) |
 | `anm_dump.py check\|frames ...` | `.ANM` cutscenes (*Strahd*) |
 | `level_dump.py GAMEDIR check\|level N\|savelev FILE` | *Menzoberranzan* levels and saved levels |
+| `save_dump.py SAVE.DAT [--all]` | *Menzoberranzan* party and built-in characters (fields only) |
 | `level_cross.py GAME=DIR ...` | Check `LEVELS.DAT` of any of the games |
 | `script_cross.py check\|table GAME=RES9 ...` | Check the dialogue scripts' structure (no text) |
 
