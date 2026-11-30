@@ -68,3 +68,32 @@ The same, with a state block of 0x36EC bytes, effect records of 0x10 + 0x2C, and
 | 0x6A | 8 rows | mage spells, then 8 rows of cleric spells: 18 bytes a row, or 10 in S |
 
 THAC0 is a `u8` at 0x18A (M, P) or 0x10A (S). After it come timers and lasting effects: 58 in M and P, 26 in S.
+
+### Reading a character (M) *(checked against data)*
+
+Checked with `tools/save_dump.py` on two saves of M, the shipped quick start and a quick save.
+
+- **Where the records are.** The party is at 50 + 0x2F2F + 12 = 0x2F6D. The built-in characters are the 9 records just before the last 0x10 bytes of the file, so they can be found without the container capacities. The ninth built-in record is all zeros.
+- **Empty party slot:** status 0x8000 and every other byte 0xFF.
+- **Anchors that agree:**
+  - Drizzt, built-in 4: race 8, class 2, level 15, 2,250,000 XP, abilities 13, 20, 15, 17, 17, 14, alignment 4.
+  - The quick-start save, titled "elf fighter/mage, human cleric", holds a race 5 with classes 0 and 4 and a race 0 with class 3.
+- **Names *(likely: each list is in the order that matches every anchor)*.** In the text file `T` (see [text.md](text.md)):
+  - race *r* is entry 15 + *r*: human, half-elf, halfling, gnome, dwarf, elf, centaur, kenku, drow
+  - class *c* is entry 24 + *c*: fighter, paladin, ranger, cleric, mage, thief
+  - sex *s* is entry 30 + *s*: male, female
+  - alignment *a* is entry 32 + *a*: lawful good, lawful neutral, neutral good, true neutral, chaotic good, chaotic neutral
+
+  Drizzt comes out as a male chaotic good drow ranger. The built-ins' races match their portraits and gear: a kenku face, a centaur wearing centaur armour, a bearded dwarf and gnome. Dialogue tests number these lists differently (see [scripts.md](scripts.md#who-speaks)).
+- **Sheet labels** in `T`: entries 50–55 are STR, DEX, CON, INT, WIS, CHA, then AGE, A.C., LEV, LEVS, H.P., TOTAL XP, XP TO NEXT LEVEL, LEVEL (56–63).
+- **Item slots** hold `OBJECTS.DAT` item types: Drizzt holds the scimitars Icingdeath and Twinkle and carries the Guenhwyvar figurine, and a quiver slot holds a quiver.
+- **Exceptional strength** is non-zero only with strength 18 (39, 50 and 52 in the samples).
+- **Base armour class** is 10 in every sample. The AC from armour is not stored here.
+- **THAC0 (0x18A)** is 15 and 16 for the party in the samples and 0 for every built-in character. It looks like it is worked out when a character joins.
+- **Status** bits 0x08 and 0x10 are set on two built-ins; their meaning is unknown.
+- **Portraits *(likely)*.** `RES1` entries 720 on are single 48 × 80 pictures (palette 0).
+  - Entries 720–767 are men's faces (720 + 36 to 39 are drow, 760 a centaur, 761 a kenku), and 768–802 are women's.
+  - Men's portrait numbers fit 720 + *portrait*: Drizzt 47 is a drow, the kenku 41 a kenku, the centaur 40 a centaur.
+  - Women's portrait numbers point at men's faces that way. 768 + *portrait* gives two women, one of them an elf as the character is. So a woman's portrait is taken as 720 + 48 + *portrait*. Not checked in the game.
+  - Later entries repeat the faces in another order, then hold NPC portraits.
+  - `RES0` holds 48 × 80 spell effects (rings, sparkles, swirls), which are probably drawn over portraits.
