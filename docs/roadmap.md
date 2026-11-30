@@ -30,6 +30,13 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 24. The game's play screen (`RES2` 95) around the 3D view, which is drawn in the screen's 256 × 256 viewport, with the party portraits in its four boxes. H toggles it. The character screen keeps the engine's layout, because where its pieces go isn't in the data.
 25. Moving items: on the character sheet, click an item, then an empty slot on any member's sheet (1–4 switch members), or Put to send it to the shared inventory. A shared item clicked goes into a backpack slot. While the sheet is open the mouse is free and walking stops. Checked by driving the same click handlers: each move lands in the right slot, taken, empty and full slots are refused, and the total item count never changes. Weight and carrying rules aren't known yet, so none apply.
 26. Portrait effects: the 48 × 80 effect sets in `RES0` play over a portrait, on the game screen, the party panel and the sheet. The transparent pixels of every frame match `res_sprites.py`. Nothing starts them yet; that waits on spells and status. O cycles through them on the selected character for testing.
+27. Mouse and keyboard like the original:
+    - **Mouse:** the game's own cursor is always visible, with no mouse lock. The 3D view is split into a 3 × 3 grid of zones laid out like the arrow pad, each showing its arrow cursor. Holding the left button moves or turns continuously and follows the cursor between zones; turn-around zones turn 180° per click; the middle zone uses, like E.
+    - **Clicks:** the arrow pad works too. Portraits open the character sheet. The top-right button opens a menu: Load works; Save, Options and Quit are stubs.
+    - **Keys:** W/S and up/down move, A/D strafe, the left/right arrows turn, and the keypad works like the arrow pad.
+    - **Live settings:** zone boundaries and speeds. M toggles free mouse look, a developer option that is off by default.
+    - **Checked** with queued mouse and key events: holding forward walked out through the inn door; sliding into turn left turned at 90° a second; releasing stopped; the menu opened and Load returned to the save's spot; a portrait click opened that member's sheet.
+    - The attack cursor waits for combat.
 
 ## Next
 

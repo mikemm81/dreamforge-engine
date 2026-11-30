@@ -91,6 +91,33 @@ namespace DreamForge.World
             }
         }
 
+        /// <summary>Every SAVE.DAT in the game folder's SAVEnn subfolders, in folder order.</summary>
+        public System.Collections.Generic.List<string> ListSaves()
+        {
+            var list = new System.Collections.Generic.List<string>();
+            string init = DataPaths.Resolve(loader.Game, "INIT", loader.DataFolderOverride, out _);
+            if (init == null) return list;
+            foreach (var f in Directory.GetDirectories(Path.GetDirectoryName(init), "SAVE*").OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+            {
+                var p = DataPaths.FindFile(new[] { f }, "SAVE.DAT");
+                if (p != null) list.Add(p);
+            }
+            return list;
+        }
+
+        /// <summary>The title stored in a save (its first 50 bytes), or null if it can't be read.</summary>
+        public static string SaveTitle(string path)
+        {
+            try
+            {
+                var b = new byte[SaveGame.TitleSize];
+                using (var f = File.OpenRead(path)) if (f.Read(b, 0, b.Length) < b.Length) return null;
+                int n = Array.IndexOf(b, (byte)0);
+                return System.Text.Encoding.GetEncoding(28591).GetString(b, 0, n < 0 ? b.Length : n).Trim();
+            }
+            catch (IOException) { return null; }
+        }
+
         string FindSave(string game, string over)
         {
             // Any top-level game file gives the game folder; saves are in its SAVEnn subfolders.
@@ -294,6 +321,33 @@ namespace DreamForge.World
         void Box(Rect r, Color c)
         {
             var old = GUI.color; GUI.color = c; GUI.DrawTexture(r, white); GUI.color = old;
+        }
+
+        /// <summary>Opens <paramref name="slot"/>'s character sheet (false for an empty slot).</summary>
+        public bool OpenSheet(int slot)
+        {
+            if (save == null || slot < 0 || slot >= SaveGame.PartySize || save.Party[slot].IsEmpty) return false;
+            selected = slot;
+            sheetVisible = true;
+            return true;
+        }
+
+        /// <summary>Whether the plain party panel is on screen (it is hidden under the game frame and the sheet).</summary>
+        public bool PanelShowing
+        {
+            get
+            {
+                var frame = GetComponent<GameFrame>();
+                return save != null && panelVisible && !(frame != null && frame.Showing) && !(sheetVisible && selected >= 0);
+            }
+        }
+
+        /// <summary>The whole slot of party member <paramref name="i"/> in the plain panel, in GUI coordinates.</summary>
+        public Rect PanelSlotRect(int i)
+        {
+            float ph = Mathf.Round(Screen.height * 0.16f), pw = Mathf.Round(ph * 48f / 80f);
+            float slotW = pw + 8 + Mathf.Max(110f, Screen.width * 0.09f), y = Screen.height - ph - 34;
+            return new Rect(10 + i * (slotW + 8) - 3, y - 3, slotW + 6, ph + 30);
         }
 
         void DrawPanel()

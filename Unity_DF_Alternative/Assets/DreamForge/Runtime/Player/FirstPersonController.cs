@@ -5,8 +5,12 @@ using UnityEngine.InputSystem;
 namespace DreamForge.Player
 {
     /// <summary>
-    /// Free first-person movement for walking a level: WASD or arrow keys, Shift to run,
-    /// mouse look while the cursor is locked (click to lock, Esc to release). Gravity, no jumping.
+    /// First-person movement for walking a level. Keyboard: W/S or up/down forward and back, A/D strafe,
+    /// left/right arrows turn, Shift to run; the numeric keypad mirrors the play screen's arrow pad (7 turn
+    /// left, 8 forward, 9 turn right, 4/6 turn around, 1/3 strafe, 2 back). Other code (the mouse zones) can
+    /// drive it through <see cref="ExternalMove"/> and <see cref="ExternalTurn"/>. Mouse look (click to lock the
+    /// cursor, Esc to release) is a developer option, off by default. Gravity, no jumping.
+    /// NOT FROM DATA: the keys; the original's key bindings aren't known.
     /// Uses the Input System directly; the project has the old Input Manager turned off.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -17,6 +21,22 @@ namespace DreamForge.Player
         [Tooltip("Degrees per pixel of mouse movement.")]
         [SerializeField] float lookSensitivity = 0.12f;
         [SerializeField] float gravity = -20f;
+        [Tooltip("Degrees per second when turning with the keys or the mouse zones.")]
+        [SerializeField] float turnSpeed = 90f;
+
+        /// <summary>Developer option: lock the cursor on click and look with the mouse (off: the cursor stays visible).</summary>
+        public bool MouseLook { get; set; }
+        /// <summary>Set by other code each frame: x strafe right, y forward (-1..1). Cleared after use.</summary>
+        public Vector2 ExternalMove { get; set; }
+        /// <summary>Set by other code each frame: turn right (+) or left (-), -1..1. Cleared after use.</summary>
+        public float ExternalTurn { get; set; }
+        /// <summary>Speed multiplier for <see cref="ExternalMove"/>.</summary>
+        public float ExternalMoveScale { get; set; } = 1f;
+        public float MoveSpeed { get => moveSpeed; set => moveSpeed = value; }
+        public float TurnSpeed { get => turnSpeed; set => turnSpeed = value; }
+
+        /// <summary>Turns on the spot by <paramref name="degrees"/> (clockwise seen from above).</summary>
+        public void TurnBy(float degrees) => transform.Rotate(0, degrees, 0, Space.World);
 
         public Camera Eye { get; private set; }
         /// <summary>When false, input is ignored (for example while the top-down camera is showing).</summary>
@@ -65,7 +85,7 @@ namespace DreamForge.Player
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
-            if (InputEnabled && mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (InputEnabled && MouseLook && mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -76,7 +96,12 @@ namespace DreamForge.Player
                 Cursor.visible = true;
             }
 
-            if (InputEnabled && Cursor.lockState == CursorLockMode.Locked && mouse != null)
+            if (!MouseLook && Cursor.lockState == CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            if (InputEnabled && MouseLook && Cursor.lockState == CursorLockMode.Locked && mouse != null)
             {
                 Vector2 d = mouse.delta.ReadValue() * lookSensitivity;
                 transform.Rotate(0, d.x, 0, Space.World);
@@ -85,16 +110,30 @@ namespace DreamForge.Player
             }
 
             Vector2 input = Vector2.zero;
+            float turn = 0;
             if (InputEnabled && kb != null)
             {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) input.y += 1;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) input.y -= 1;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) input.x += 1;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) input.x -= 1;
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed || kb.numpad8Key.isPressed) input.y += 1;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed || kb.numpad2Key.isPressed) input.y -= 1;
+                if (kb.dKey.isPressed || kb.numpad3Key.isPressed) input.x += 1;
+                if (kb.aKey.isPressed || kb.numpad1Key.isPressed) input.x -= 1;
+                if (kb.rightArrowKey.isPressed || kb.numpad9Key.isPressed) turn += 1;
+                if (kb.leftArrowKey.isPressed || kb.numpad7Key.isPressed) turn -= 1;
+                if (kb.numpad4Key.wasPressedThisFrame) TurnBy(-180f);
+                if (kb.numpad6Key.wasPressedThisFrame) TurnBy(180f);
             }
+            float scale = 1f;
+            if (InputEnabled && (ExternalMove != Vector2.zero || ExternalTurn != 0))
+            {
+                if (input == Vector2.zero) { input = ExternalMove; scale = ExternalMoveScale; }
+                if (turn == 0) turn = ExternalTurn;
+            }
+            ExternalMove = Vector2.zero;
+            ExternalTurn = 0;
+            if (turn != 0) TurnBy(Mathf.Clamp(turn, -1f, 1f) * turnSpeed * Time.deltaTime);
             Vector3 move = transform.right * input.x + transform.forward * input.y;
             if (move.sqrMagnitude > 1) move.Normalize();
-            float speed = moveSpeed * (kb != null && kb.leftShiftKey.isPressed ? runMultiplier : 1f);
+            float speed = moveSpeed * scale * (kb != null && kb.leftShiftKey.isPressed ? runMultiplier : 1f);
 
             verticalSpeed = cc.isGrounded ? -1f : verticalSpeed + gravity * Time.deltaTime;
             Move((move * speed + Vector3.up * verticalSpeed) * Time.deltaTime);
