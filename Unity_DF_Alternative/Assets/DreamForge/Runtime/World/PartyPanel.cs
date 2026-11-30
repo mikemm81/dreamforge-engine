@@ -307,6 +307,7 @@ namespace DreamForge.World
                 Box(new Rect(x - 3, y - 3, slotW + 6, ph + 30), i == selected && sheetVisible ? new Color(0.55f, 0.45f, 0.2f, 0.85f) : new Color(0, 0, 0, 0.55f));
                 if (c.IsEmpty) { Draw(new Rect(x, y, slotW, 24), $"{i + 1}  (empty)", Color.gray, small); continue; }
                 if (portraits[i] != null) GUI.DrawTexture(new Rect(x, y, pw, ph), portraits[i]);
+                GetComponent<PortraitEffects>()?.Draw(new Rect(x, y, pw, ph), i);
                 float tx = x + pw + 8, tw = slotW - pw - 8;
                 Draw(new Rect(tx, y, tw, label.fontSize + 6), $"{i + 1} {Title(c.Name)}", new Color(1, 0.88f, 0.6f), label);
                 Draw(new Rect(tx, y + label.fontSize + 6, tw, small.fontSize + 6), ClassLine(c), new Color(0.85f, 0.85f, 0.8f), small);
@@ -329,6 +330,7 @@ namespace DreamForge.World
             Box(new Rect(x, y, w, h), new Color(0.06f, 0.05f, 0.04f, 0.92f));
             float ph = Mathf.Min(160f, h * 0.36f), pw = ph * 48f / 80f;
             if (portraits[selected] != null) GUI.DrawTexture(new Rect(x + 12, y + 12, pw, ph), portraits[selected]);
+            GetComponent<PortraitEffects>()?.Draw(new Rect(x + 12, y + 12, pw, ph), selected);
             float tx = x + 12 + pw + 14, tw = w - (tx - x) - 12, ty = y + 12;
             var gold = new Color(1, 0.88f, 0.6f); var pale = new Color(0.88f, 0.88f, 0.82f);
             void Row(string s, Color col, GUIStyle st, float step) { Draw(new Rect(tx, ty, tw, step), s, col, st); ty += step; }

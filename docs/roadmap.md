@@ -29,6 +29,7 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 23. Armour class on the character sheet: base AC plus each worn item's AC byte, the magic plus of armour and shields, and the published dexterity adjustment, with the breakdown shown. An independent Python calculation gives the same result for all 10 characters in the quick-start save (Dulcineao 1, Aldicow 7, Drizzt −3).
 24. The game's play screen (`RES2` 95) around the 3D view, which is drawn in the screen's 256 × 256 viewport, with the party portraits in its four boxes. H toggles it. The character screen keeps the engine's layout, because where its pieces go isn't in the data.
 25. Moving items: on the character sheet, click an item, then an empty slot on any member's sheet (1–4 switch members), or Put to send it to the shared inventory. A shared item clicked goes into a backpack slot. While the sheet is open the mouse is free and walking stops. Checked by driving the same click handlers: each move lands in the right slot, taken, empty and full slots are refused, and the total item count never changes. Weight and carrying rules aren't known yet, so none apply.
+26. Portrait effects: the 48 × 80 effect sets in `RES0` play over a portrait, on the game screen, the party panel and the sheet. The transparent pixels of every frame match `res_sprites.py`. Nothing starts them yet; that waits on spells and status. O cycles through them on the selected character for testing.
 
 ## Next
 

@@ -99,4 +99,4 @@ Checked with `tools/save_dump.py` on two saves of M, the shipped quick start and
   - Men's portrait numbers fit 720 + *portrait*: Drizzt 47 is a drow, the kenku 41 a kenku, the centaur 40 a centaur.
   - Women's portrait numbers point at men's faces that way. 768 + *portrait* gives two women, one of them an elf as the character is. So a woman's portrait is taken as 720 + 48 + *portrait*. Not checked in the game.
   - Later entries repeat the faces in another order, then hold NPC portraits.
-  - `RES0` holds 48 × 80 spell effects (rings, sparkles, swirls), which are probably drawn over portraits.
+  - `RES0` entries 54–57 and 77–81 are sets of 5 to 10 pictures of 48 × 80, with a transparent colour: shrinking rings (blue, pink, green: 54–56 have the same shape), coloured crescents (57), golden swirls (77), bubbles and sparkles (78–81). They are probably spell effects drawn over a portrait. Which spell or state uses which set, the frame rate and whether they loop are not known.

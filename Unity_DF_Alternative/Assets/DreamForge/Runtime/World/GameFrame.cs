@@ -37,6 +37,7 @@ namespace DreamForge.World
 
         LevelLoader loader;
         PartyPanel party;
+        PortraitEffects effects;
         Texture2D frame;
         GUIStyle small, shadow;
 
@@ -147,6 +148,8 @@ namespace DreamForge.World
                 var r = ToGui(PortraitBoxes[i]);
                 var tex = party.Portrait(i);
                 if (tex != null) GUI.DrawTexture(r, tex);
+                if (effects == null) effects = GetComponent<PortraitEffects>();
+                effects?.Draw(r, i);
                 if (!labels) continue;
                 string text = $"{c.Name}\n{c.HitPoints}/{c.MaxHitPoints}";
                 GUI.Label(new Rect(r.x + 1, r.y + 1, r.width, r.height - 2), text, shadow);
