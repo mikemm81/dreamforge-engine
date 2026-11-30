@@ -52,6 +52,16 @@ Level 1 draws 95 sprite pictures, among them:
 | 1966–1981 | the bar pieces (16 views) |
 | 2577–2592 | object types 181 and 182 (8 views each) |
 
+## Exporting everything at once
+
+In Play mode, right-click **LevelLoader** and choose **Export ALL HD originals (every level)**. It loads every level in turn and writes every wall, tile and overlay texture, and every sprite picture any level draws, to `originals\RES4\` and `originals\RES3\`, once each, with transparency kept.
+
+Two manifests say where each file is used, starting with the list of levels:
+- `originals\RES4ll textures.txt`
+- `originals\RES3ll sprites.txt`
+
+For *Menzoberranzan* that is 35 levels: 609 textures (8.4 MB, 259 of them with transparency) and 929 sprite pictures (5.3 MB). Afterwards the level state is reset and level 1 is loaded.
+
 ## Exporting a level's originals
 
 In Play mode, right-click the **LevelLoader** component on **LevelWalk** and choose **Export this level's textures for HD**. That writes the current level's original textures to `originals\RES4\`, with a list of where each is used.

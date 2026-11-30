@@ -92,10 +92,71 @@ namespace DreamForge.World
         public string ExportLevelTextures()
         {
             if (hdFolder == null || parsedLevel == null || levelTextures == null || textureCache == null) { Debug.LogWarning("[HD] nothing to export"); return null; }
-            string outDir = System.IO.Path.Combine(hdFolder, "originals", "RES4");
-            System.IO.Directory.CreateDirectory(outDir);
             var uses = new SortedDictionary<int, SortedSet<string>>();
-            void Use(int entry, string what) { if (entry < 0) return; if (!uses.TryGetValue(entry, out var set)) uses[entry] = set = new SortedSet<string>(); set.Add(what); }
+            CollectTextureUses(uses, "");
+            return WriteOriginals(textureCache, "RES4", uses, $"level {currentLevel:00} textures.txt", $"Level {currentLevel}: RES4 entries it uses", 6);
+        }
+
+        /// <summary>RES3 entries drawn from HD override files so far this session.</summary>
+        public IReadOnlyCollection<int> HdSpritesOverridden => spriteCache != null ? (IReadOnlyCollection<int>)spriteCache.Overridden : Array.Empty<int>();
+
+        /// <summary>
+        /// Writes the ORIGINAL RES3 sprite pictures the current level draws (items, objects, NPCs; every view of
+        /// a multi-view sprite) as PNGs with transparency to "HD folder\originals\RES3\&lt;entry&gt;.png", with a list
+        /// (level NN sprites.txt) saying which thing and view each is. Upscaled files go in "HD folder\RES3\".
+        /// Returns the list's path.
+        /// </summary>
+        [ContextMenu("Export this level's sprites for HD")]
+        public string ExportLevelSprites()
+        {
+            if (hdFolder == null || spriteCache == null || spritesParent == null) { Debug.LogWarning("[HD] no sprites to export"); return null; }
+            var uses = new SortedDictionary<int, SortedSet<string>>();
+            CollectSpriteUses(uses, "");
+            return WriteOriginals(spriteCache, "RES3", uses, $"level {currentLevel:00} sprites.txt", $"Level {currentLevel}: RES3 sprite entries it draws", 4);
+        }
+
+        /// <summary>
+        /// Loads every level in turn and writes the ORIGINAL of every RES4 texture (walls, tiles, overlays) and RES3
+        /// sprite picture (every drawn view of every item, object and NPC) any level uses, once each, to
+        /// "HD folder\originals\RES4" and "...\RES3", with a manifest of where each is used (all textures.txt,
+        /// all sprites.txt). Level state is reset and level 1 is loaded afterwards. Returns a summary.
+        /// </summary>
+        [ContextMenu("Export ALL HD originals (every level)")]
+        public string ExportAllHdOriginals()
+        {
+            if (hdFolder == null || levelsFile == null || textureCache == null) { Debug.LogWarning("[HD] nothing to export"); return null; }
+            var tex = new SortedDictionary<int, SortedSet<string>>();
+            var spr = new SortedDictionary<int, SortedSet<string>>();
+            var placeholder = levelsFile.Placeholders();
+            int levels = 0;
+            ForgetVisitedLevels();
+            for (int i = 0; i < levelsFile.Count; i++)
+            {
+                if (placeholder[i]) continue;
+                if (!LoadLevel(i, null, 0f) || currentLevel != i) { Debug.LogWarning($"[HD] level {i} did not load; skipped"); continue; }
+                levels++;
+                CollectTextureUses(tex, $"L{i}: ");
+                if (spriteCache != null && spritesParent != null) CollectSpriteUses(spr, $"L{i}: ");
+            }
+            ForgetVisitedLevels();
+            LoadLevel(1, null, 0f);
+            WriteOriginals(textureCache, "RES4", tex, "all textures.txt", $"All {levels} levels: RES4 entries used", 4);
+            if (spriteCache != null) WriteOriginals(spriteCache, "RES3", spr, "all sprites.txt", $"All {levels} levels: RES3 sprite entries drawn", 3);
+            string summary = $"{levels} levels: {tex.Keys.Count(k => k >= 0)} RES4 textures, {spr.Count} RES3 sprite pictures -> {System.IO.Path.Combine(hdFolder, "originals")}";
+            Debug.Log($"[HD] {summary}");
+            return summary;
+        }
+
+        static void AddUse(SortedDictionary<int, SortedSet<string>> uses, int entry, string what)
+        {
+            if (entry < 0) return;
+            if (!uses.TryGetValue(entry, out var set)) uses[entry] = set = new SortedSet<string>();
+            set.Add(what);
+        }
+
+        /// <summary>The RES4 entries the current level draws: wall faces facing open cells, floor, ceiling, overlays.</summary>
+        void CollectTextureUses(SortedDictionary<int, SortedSet<string>> uses, string prefix)
+        {
             var lv = parsedLevel; int rows = LevelTextures.Rows(lv.Header);
             int[] dx = { 0, 1, 0, -1 }, dy = { 1, 0, -1, 0 };
             for (int y = 0; y < lv.Height; y++)
@@ -113,59 +174,25 @@ namespace DreamForge.World
                     {
                         var r = levelTextures.Resolve(cell.WallType, face, row, half);
                         if (r.Kind == FaceTextureKind.Missing) continue;
-                        Use(r.Entry, $"wall type {cell.WallType} face {face} {(rows > 1 ? (row == 0 ? "upper row " : "lower row ") : "")}{(half == 0 ? "left" : "right")} half (texture {r.Number}{(r.Kind == FaceTextureKind.Shape ? ", masked" : "")})");
+                        AddUse(uses, r.Entry, $"{prefix}wall type {cell.WallType} face {face} {(rows > 1 ? (row == 0 ? "upper row " : "lower row ") : "")}{(half == 0 ? "left" : "right")} half (texture {r.Number}{(r.Kind == FaceTextureKind.Shape ? ", masked" : "")})");
                     }
                 }
             }
             var h = lv.Header;
-            Use(levelTextures.TileEntry(h.FloorTile), $"floor (tile {h.FloorTile})");
-            if (h.CeilingTile >= 0) Use(levelTextures.TileEntry(h.CeilingTile), $"ceiling (tile {h.CeilingTile})");
+            AddUse(uses, levelTextures.TileEntry(h.FloorTile), $"{prefix}floor (tile {h.FloorTile})");
+            if (h.CeilingTile >= 0) AddUse(uses, levelTextures.TileEntry(h.CeilingTile), $"{prefix}ceiling (tile {h.CeilingTile})");
             if (overlays != null)
-                foreach (var o in overlays) Use(o.Entry, $"overlay: kind {o.Record.Kind} on wall ({o.Wall.x}, {o.Wall.y}) face {o.Face}");
-            var sb = new StringBuilder();
-            sb.AppendLine($"# Level {currentLevel}: RES4 entries it uses (written by ExportLevelTextures). Original PNGs are in this folder;");
-            sb.AppendLine($"# upscaled files go in {System.IO.Path.Combine(hdFolder, "RES4")} with the same name.");
-            int written = 0;
-            foreach (var kv in uses)
-            {
-                if (kv.Key == LevelTextures.Placeholder) continue;
-                byte[] png = textureCache.OriginalPng(kv.Key);
-                System.IO.File.WriteAllBytes(System.IO.Path.Combine(outDir, kv.Key + ".png"), png);
-                written++;
-                var t = textureCache.Texture(kv.Key);
-                sb.AppendLine($"{kv.Key}.png ({t.width}x{t.height}{(textureCache.IsMasked(kv.Key) ? ", with transparency" : "")}): " +
-                              $"{string.Join("; ", kv.Value.Take(6))}{(kv.Value.Count > 6 ? $" (+{kv.Value.Count - 6} more)" : "")}");
-            }
-            string list = System.IO.Path.Combine(outDir, $"level {currentLevel:00} textures.txt");
-            System.IO.File.WriteAllText(list, sb.ToString());
-            Debug.Log($"[HD] wrote {written} original textures of level {currentLevel} to {outDir}");
-            return list;
+                foreach (var o in overlays) AddUse(uses, o.Entry, $"{prefix}overlay: kind {o.Record.Kind} on wall ({o.Wall.x}, {o.Wall.y}) face {o.Face}");
         }
 
-        /// <summary>RES3 entries drawn from HD override files so far this session.</summary>
-        public IReadOnlyCollection<int> HdSpritesOverridden => spriteCache != null ? (IReadOnlyCollection<int>)spriteCache.Overridden : Array.Empty<int>();
-
-        /// <summary>
-        /// Writes the ORIGINAL RES3 sprite pictures the current level draws (items, objects, NPCs; every view of
-        /// a multi-view sprite) as PNGs with transparency to "HD folder\originals\RES3\&lt;entry&gt;.png", with a list
-        /// (level NN sprites.txt) saying which thing and view each is. Upscaled files go in "HD folder\RES3\".
-        /// Returns the list's path.
-        /// </summary>
-        [ContextMenu("Export this level's sprites for HD")]
-        public string ExportLevelSprites()
+        /// <summary>The RES3 entries the current level's sprites draw (every view of multi-view sprites).</summary>
+        void CollectSpriteUses(SortedDictionary<int, SortedSet<string>> uses, string prefix)
         {
-            if (hdFolder == null || spriteCache == null || spritesParent == null) { Debug.LogWarning("[HD] no sprites to export"); return null; }
-            string outDir = System.IO.Path.Combine(hdFolder, "originals", "RES3");
-            System.IO.Directory.CreateDirectory(outDir);
-            var uses = new SortedDictionary<int, SortedSet<string>>();
             void Use(Material m, string what)
             {
-                var tex = m != null ? m.mainTexture : null;
-                var match = tex != null ? System.Text.RegularExpressions.Regex.Match(tex.name, @"entry (\d+)") : null;
-                if (match == null || !match.Success) return;
-                int entry = int.Parse(match.Groups[1].Value);
-                if (!uses.TryGetValue(entry, out var set)) uses[entry] = set = new SortedSet<string>();
-                set.Add(what);
+                var t = m != null ? m.mainTexture : null;
+                var match = t != null ? System.Text.RegularExpressions.Regex.Match(t.name, @"entry (\d+)") : null;
+                if (match != null && match.Success) AddUse(uses, int.Parse(match.Groups[1].Value), prefix + what);
             }
             foreach (Transform t in spritesParent.transform)
             {
@@ -175,18 +202,31 @@ namespace DreamForge.World
                     for (int v = 0; v < views.Views.Count; v++) Use(views.Views[v], $"{thing}, view {v} of {views.Views.Count}");
                 else Use(t.GetComponent<Renderer>()?.sharedMaterial, thing);
             }
+        }
+
+        /// <summary>Writes each entry's original PNG (alpha kept) and a list; returns the list's path.</summary>
+        string WriteOriginals(LevelTextureCache cache, string sub, SortedDictionary<int, SortedSet<string>> uses, string listName, string title, int perLine)
+        {
+            string outDir = System.IO.Path.Combine(hdFolder, "originals", sub);
+            System.IO.Directory.CreateDirectory(outDir);
             var sb = new StringBuilder();
-            sb.AppendLine($"# Level {currentLevel}: RES3 sprite entries it draws (written by ExportLevelSprites). Original PNGs (with transparency) are here;");
-            sb.AppendLine($"# upscaled files go in {System.IO.Path.Combine(hdFolder, "RES3")} with the same name. Each view of a multi-view sprite is its own entry.");
+            sb.AppendLine($"# {title}. Original PNGs (transparency kept) are in this folder;");
+            sb.AppendLine($"# upscaled files go in {System.IO.Path.Combine(hdFolder, sub)} with the same name. Never commit any of it.");
+            int written = 0;
             foreach (var kv in uses)
             {
-                System.IO.File.WriteAllBytes(System.IO.Path.Combine(outDir, kv.Key + ".png"), spriteCache.OriginalPng(kv.Key));
-                var size = spriteCache.Size(kv.Key);
-                sb.AppendLine($"{kv.Key}.png ({size.x}x{size.y}): {string.Join("; ", kv.Value.Take(4))}{(kv.Value.Count > 4 ? $" (+{kv.Value.Count - 4} more)" : "")}");
+                if (kv.Key == LevelTextures.Placeholder) continue;
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(outDir, kv.Key + ".png"), cache.OriginalPng(kv.Key));
+                written++;
+                var size = cache.Size(kv.Key);
+                var levels = kv.Value.Where(u => u.StartsWith("L") && u.Contains(": ")).Select(u => int.Parse(u.Substring(1, u.IndexOf(':') - 1))).Distinct().OrderBy(x => x).ToList();
+                string where = levels.Count > 0 ? $"levels {string.Join(",", levels)}; " : "";
+                sb.AppendLine($"{kv.Key}.png ({size.x}x{size.y}{(cache.IsMasked(kv.Key) ? ", with transparency" : "")}): {where}" +
+                              $"{string.Join("; ", kv.Value.Take(perLine))}{(kv.Value.Count > perLine ? $" (+{kv.Value.Count - perLine} more)" : "")}");
             }
-            string list = System.IO.Path.Combine(outDir, $"level {currentLevel:00} sprites.txt");
+            string list = System.IO.Path.Combine(outDir, listName);
             System.IO.File.WriteAllText(list, sb.ToString());
-            Debug.Log($"[HD] wrote {uses.Count} original sprite pictures of level {currentLevel} to {outDir}");
+            Debug.Log($"[HD] wrote {written} original {sub} pictures to {outDir}");
             return list;
         }
 
