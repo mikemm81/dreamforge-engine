@@ -5,9 +5,10 @@ using UnityEngine.InputSystem;
 namespace DreamForge.Player
 {
     /// <summary>
-    /// First-person movement for walking a level. Keyboard: W/S or up/down forward and back, A/D strafe,
-    /// left/right arrows turn, Shift to run; the numeric keypad mirrors the play screen's arrow pad (7 turn
-    /// left, 8 forward, 9 turn right, 4/6 turn around, 1/3 strafe, 2 back). Other code (the mouse zones) can
+    /// First-person movement for walking a level. Keyboard: W/S or up/down forward and back, A/D or the
+    /// left/right arrows strafe, keypad 7/9 turn (arrows strafing and keypad 9 turning are OBSERVED in the
+    /// original), Shift to run; the keypad mirrors the play screen's arrow pad (7 turn left, 8 forward,
+    /// 9 turn right, 4/6 turn around, 1/3 strafe, 2 back). Other code (the mouse zones) can
     /// drive it through <see cref="ExternalMove"/> and <see cref="ExternalTurn"/>. Mouse look (click to lock the
     /// cursor, Esc to release) is a developer option, off by default. Gravity, no jumping.
     /// NOT FROM DATA: the keys; the original's key bindings aren't known.
@@ -115,10 +116,11 @@ namespace DreamForge.Player
             {
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed || kb.numpad8Key.isPressed) input.y += 1;
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed || kb.numpad2Key.isPressed) input.y -= 1;
-                if (kb.dKey.isPressed || kb.numpad3Key.isPressed) input.x += 1;
-                if (kb.aKey.isPressed || kb.numpad1Key.isPressed) input.x -= 1;
-                if (kb.rightArrowKey.isPressed || kb.numpad9Key.isPressed) turn += 1;
-                if (kb.leftArrowKey.isPressed || kb.numpad7Key.isPressed) turn -= 1;
+                // OBSERVED in the original (DOSBox): the left/right arrows strafe and keypad 7/9 turn
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed || kb.numpad3Key.isPressed) input.x += 1;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed || kb.numpad1Key.isPressed) input.x -= 1;
+                if (kb.numpad9Key.isPressed) turn += 1;
+                if (kb.numpad7Key.isPressed) turn -= 1;
                 if (kb.numpad4Key.wasPressedThisFrame) TurnBy(-180f);
                 if (kb.numpad6Key.wasPressedThisFrame) TurnBy(180f);
             }

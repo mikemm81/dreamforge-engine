@@ -82,7 +82,10 @@ Found by looking at the pictures with palette 0, and measured from their own bla
     - Both fit one angle of about 82° across and down the 256 × 256 viewport, which the 4:3 display stretches 5/3 wide.
     - With that projection, the painting's height on screen puts the eye at 0.6 of a row (with an eye height of 0.5 it sits 3–5 pixels high).
     - The engine now uses the original projection (82°) and eye 0.6. Sprite scale is unchanged.
-  - **Not observed:** pickup and the hand cursor in the original (no item was reached), and walking speed.
+  - **Keys:** the left/right arrows strafe (the compass stays put while the view slides), keypad 9 turns right and the up arrow walks.
+  - **Movement speed (rough):** strafing about 2.3 cells in 1.5 s, roughly 1.5 cells (5 m) a second. Measured by matching the view against our renders from known spots. Not applied yet (ours walks at 4 m/s).
+  - **Outside the inn at night (level 0), a drow fighter attacks at once.** The party could not move toward the buckets of water two cells south of the door. The view was dark red there (meaning unknown), and a green splat with the damage number showed on the portrait that was hit.
+  - **Pickup in the original is still not observed.** No item could be reached. The engine's hand-cursor pickup is unconfirmed against the original.
 - **`RES2` entry 90 looks like the frame of the character screen.** It has a black 150 × 203 box at (4, 7) and stone text panels.
   - The pieces that go in it are separate pictures in `RES2`: wooden mannequins with equipment slots (human, entry 12 on, and centaur), 80 pixels wide; a 4 × 3 grid of 12 slots; a pouch; stone panels.
   - Where each piece sits on the screen is not in the data (a fork), so the engine keeps its own character sheet layout.
