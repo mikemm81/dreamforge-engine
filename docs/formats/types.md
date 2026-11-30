@@ -65,7 +65,7 @@ Wall set *s* is the block of entries from table entry *s* up to, but not includi
 | 0x00 | `char[40]` | name |
 | 0x28 | `u16` | shape base |
 | 0x2A | `u8` | views |
-| 0x2D | `u16` | inventory icon |
+| 0x2D | `u16` | inventory icon: `RES1` entry *(likely)* |
 | 0x2F | `u8` | kind |
 | 0x30 | `u8` | weight *(likely)* |
 | 0x31 | `s8` | container number |
@@ -74,6 +74,8 @@ Wall set *s* is the block of entries from table entry *s* up to, but not includi
 | 0x37 | `u8` | magic plus |
 | 0x38–0x3A | `u8` ×3 | damage: dice, sides, bonus |
 | 0x3B–0x3D | `u8` ×3 | the same against large creatures *(the bonus is unconfirmed)* |
+
+The inventory icon is a `RES1` entry, a 16 × 32 picture *(likely)*. 13 of 14 items checked show what their names say: swords (Twinkle glowing blue), armour, helms, shield, bow, potion, the Guenhwyvar figurine. The mage spell book has icon 0, a sack, so that one is unsure.
 
 Kind 12 is a key *(likely)*: all 18 kind-12 items in M are named "… KEY", and every lock's key item is one of them.
 

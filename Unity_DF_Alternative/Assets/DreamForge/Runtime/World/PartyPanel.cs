@@ -105,9 +105,26 @@ namespace DreamForge.World
             return null;
         }
 
-        Texture2D MakePortrait(Character c)
+        Texture2D MakePortrait(Character c) => MakePicture(CharacterText.PortraitResEntry(c), $"portrait {c.Portrait} of {c.Name}");
+
+        readonly System.Collections.Generic.Dictionary<int, Texture2D> icons = new System.Collections.Generic.Dictionary<int, Texture2D>();
+
+        /// <summary>
+        /// The inventory picture of an item type: RES1 entry = OBJECTS.DAT icon (+0x2D). INFERRED from data, not in
+        /// docs: 13 of 14 items checked show what their names say (swords, armour, helms, bow, potion, figurine);
+        /// the mage spell book has icon 0, a sack.
+        /// </summary>
+        public Texture2D ItemIcon(int itemType)
         {
-            int entry = CharacterText.PortraitResEntry(c);
+            var t = loader.ItemTypes?[itemType];
+            if (t == null) return null;
+            if (!icons.TryGetValue(t.Icon, out var tex))
+                icons[t.Icon] = tex = MakePicture(t.Icon, $"icon {t.Icon} of {t.Name}");
+            return tex;
+        }
+
+        Texture2D MakePicture(int entry, string what)
+        {
             if (res1 == null || palette == null || entry < 0 || entry >= res1.Entries.Count) return null;
             try
             {
@@ -118,7 +135,7 @@ namespace DreamForge.World
                 for (int y = 0; y < h; y++) Buffer.BlockCopy(rgba, y * row, flipped, (h - 1 - y) * row, row);
                 var t = new Texture2D(w, h, TextureFormat.RGBA32, false)
                 {
-                    name = $"RES1 entry {entry} (portrait {c.Portrait})", filterMode = FilterMode.Point,
+                    name = $"RES1 entry {entry} ({what})", filterMode = FilterMode.Point,
                     wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave,
                 };
                 t.SetPixelData(flipped, 0);
@@ -127,7 +144,7 @@ namespace DreamForge.World
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[PARTY] portrait {c.Portrait} (RES1 entry {entry}) of {c.Name}: {ex.Message}");
+                Debug.LogWarning($"[PARTY] {what} (RES1 entry {entry}): {ex.Message}");
                 return null;
             }
         }
@@ -261,14 +278,21 @@ namespace DreamForge.World
                 string n = ItemName(c.Items[s]);
                 Draw(new Rect(lx, ly, colW, sh), $"{Character.SlotNames[s]}: {n ?? "-"}", n != null ? pale : Color.gray, small); ly += sh;
             }
-            int carried = 0;
+            // backpack: 12 slots, 6 x 2, each icon 16 x 32 pictures; the name of the one under the mouse below
+            float iw = Mathf.Floor(Mathf.Min((colW - 5 * 4) / 6, (h - (ry - y) - 2 * sh - 8) / 4)), ih = iw * 2;
+            string hover = null;
             for (int s = 0; s < Character.BackpackSlots; s++)
             {
-                string n = ItemName(c.Items[s]);
-                if (n == null) continue;
-                Draw(new Rect(rx, ry, colW, sh), n, pale, small); ry += sh; carried++;
+                var cell = new Rect(rx + (s % 6) * (iw + 4), ry + (s / 6) * (ih + 4), iw, ih);
+                Box(cell, new Color(0.18f, 0.15f, 0.1f, 0.9f));
+                if (c.Items[s] < 0) continue;
+                var icon = ItemIcon(c.Items[s]);
+                if (icon != null) GUI.DrawTexture(cell, icon);
+                if (cell.Contains(Event.current.mousePosition)) hover = ItemName(c.Items[s]);
             }
-            if (carried == 0) Draw(new Rect(rx, ry, colW, sh), "(empty)", Color.gray, small);
+            ry += 2 * (ih + 4);
+            int carried = c.Items.Take(Character.BackpackSlots).Count(i => i >= 0);
+            Draw(new Rect(rx, ry, colW, sh), hover ?? (carried == 0 ? "(empty)" : $"{carried} item(s) - point at one for its name"), hover != null ? pale : Color.gray, small);
             var hint = new GUIStyle(small) { alignment = TextAnchor.UpperRight };
             Draw(new Rect(x, y + 8, w - 12, sh), "1-4 character   C close", Color.gray, hint);
         }
@@ -276,6 +300,7 @@ namespace DreamForge.World
         void OnDestroy()
         {
             foreach (var t in portraits) if (t != null) Destroy(t);
+            foreach (var t in icons.Values) if (t != null) Destroy(t);
         }
     }
 }
