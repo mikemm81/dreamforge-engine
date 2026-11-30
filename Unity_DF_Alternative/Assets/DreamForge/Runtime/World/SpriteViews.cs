@@ -16,7 +16,7 @@ namespace DreamForge.World
     ///   player's yaw). NPCs standing against a wall face away from it: wall at x-1, facing 2; at x+1,
     ///   facing 6; at y-1, facing 0 (11 of the 14 NPCs that stand against exactly one wall).
     /// </summary>
-    public sealed class SpriteViews : MonoBehaviour
+    public sealed class SpriteViews : MonoBehaviour, ICameraFacing
     {
         Material[] materials;
         Vector3[] scales;
@@ -69,13 +69,14 @@ namespace DreamForge.World
             transform.localScale = scales[view];
         }
 
-        void OnWillRenderObject()
+        void OnEnable() => SpriteFacing.Add(this);
+        void OnDisable() => SpriteFacing.Remove(this);
+
+        /// <summary>Billboards the card to <paramref name="cam"/> and shows the view for the camera's angle.</summary>
+        public void FaceCamera(Camera cam)
         {
-            var cam = Camera.current;
-            if (cam == null || materials == null) return;
-            Vector3 f = cam.transform.forward;
-            f.y = 0;
-            if (f.sqrMagnitude > 1e-6f) transform.rotation = Quaternion.LookRotation(f, Vector3.up);
+            if (this == null || materials == null) return;
+            if (SpriteFacing.Facing(cam, out var r)) transform.rotation = r;
             Show(ViewFor(cam.transform.position));
         }
     }

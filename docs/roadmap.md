@@ -23,6 +23,7 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 17. Proportions: walls use a texel aspect of 5/3, which makes level 1's dartboard round; checked by eye against DOSBox. Row height, texel aspect and cell size can be changed live, and - and = step the texel aspect while walking. Sprites use the same texel shape, which fixes sprites drawn twice too wide since the sprites commit.
 18. Collision: objects and NPCs block the player (checked in the game: the bar, tables and chairs block). An arrival inside one is moved to a clear spot.
 19. Camera: eye height 0.5 of a row (was 0.6) and a 60° vertical field of view, both live in the inspector. At 0.6 the bar and tables you stand against were below the bottom of the screen. View selection was not inverted: renders from the room show the fronts, and no sprite in any level picks an empty view from any of 64 angles. The eye height is not from data; confirm against DOSBox.
+20. Billboarding fixed: sprite cards only turned to the camera in hand-made test renders. Under URP the per-object camera callback gets no camera in normal frames, so in play the cards stayed fixed and went edge-on or vanished from the side and behind. Cards now turn from the render pipeline's per-camera hook. Checked over real frames on level 21: a Derro and a column, walked around in full circles and rendered from 8 angles, always face the camera. The Derro's picture changes with the angle.
 
 ## Next
 
