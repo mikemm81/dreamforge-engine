@@ -43,6 +43,31 @@ Found by looking at the pictures with palette 0, and measured from their own bla
 - **Not known (forks):**
   - which party slot goes in which box (the engine fills them left to right)
   - where the game writes names and hit points
+- **Controls on the play screen** (measured; what each button does is a guess):
+  - **Arrow pad:** a 3 × 3 grid at about (134, 289)–(186, 368).
+
+    | | Left | Middle | Right |
+    |---|---|---|---|
+    | Top | turn left | double arrow | turn right |
+    | Middle | turn around left | forward | turn around right |
+    | Bottom | strafe left | back | strafe right |
+
+  - **Left of the pad:** a column of four buttons: a list, an arrow into a figure, a parchment marked N (likely the map) and an arrow out of a figure. What they do is not known.
+  - **Top corners:** each has a small framed bar above a web emblem. The top-right one, at (292, 3), 26 × 15, is taken as the menu button (your suggestion). What the top-left one does is not known.
+- **Cursors *(likely)*.** `RES0` entry 58 holds 14 pictures of 16 × 32:
+
+  | Picture | Looks like |
+  |---|---|
+  | 0 | a pointer |
+  | 1 | a speech bubble with "?" (talk) |
+  | 2 | a sword (attack) |
+  | 3, 4, 5 | turn left, forward, turn right |
+  | 6, 7 | turn around left, turn around right |
+  | 8, 9, 10 | strafe left, back, strafe right |
+  | 11 | a golden hand |
+  | 12, 13 | two small figures (not identified) |
+
+  The movement arrows are the arrow pad's eight. Not in the data: where the view's movement zones are, and each cursor's click point.
 - **`RES2` entry 90 looks like the frame of the character screen.** It has a black 150 × 203 box at (4, 7) and stone text panels.
   - The pieces that go in it are separate pictures in `RES2`: wooden mannequins with equipment slots (human, entry 12 on, and centaur), 80 pixels wide; a 4 × 3 grid of 12 slots; a pouch; stone panels.
   - Where each piece sits on the screen is not in the data (a fork), so the engine keeps its own character sheet layout.
