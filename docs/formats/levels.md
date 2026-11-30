@@ -90,6 +90,8 @@ Two bytes per cell, row by row: cell (x, y) starts at byte 2 × (y × width + x)
 | 0x07 | `u8` | door: speed. Exit: target x |
 | 0x08 | `s16` | wall overlay (`RES4`). Exit: low byte target y, high byte turn × 45°. Examine: high byte picture |
 | 0x0A–0x0D | `u8` ×4 | clickable area: x, y, width, height |
+
+**Clickable area: units unknown (fork).** Across M's switches, x + width reaches 192 but y + height stays at about 63 or less. The level 21 switch at (21, 42) has 43, 24, 17, 13; common values are 40, 23, 21, 17 and 0, 0, 192, 63. That suggests a 192 × 64 space, but a wall face is 128 × 192 texels, so how the area maps onto a face is not known. The engine's hand cursor covers the whole face of a usable wall for now.
 | 0x0E | `u8` | wall face 0–3 |
 | 0x0F | `u8` | 0–1 upper row, 2–3 lower row |
 

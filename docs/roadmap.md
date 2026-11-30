@@ -37,6 +37,13 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
     - **Live settings:** zone boundaries and speeds. M toggles free mouse look, a developer option that is off by default.
     - **Checked** with queued mouse and key events: holding forward walked out through the inn door; sliding into turn left turned at 90° a second; releasing stopped; the menu opened and Load returned to the save's spot; a portrait click opened that member's sheet.
     - The attack cursor waits for combat.
+28. Matched to the original, observed in DOSBox (see images.md, "Observed in the original"):
+    - **Movement** is smooth; a step option exists and is off.
+    - **View zones** have boundaries at 5/16 and 11/16. The cursor stays the pointer until the button is held, then shows the zone's arrow.
+    - **Turn-around zones** turn continuously while held.
+    - **Turning** is 53° a second.
+    - **Hand cursor:** over an item in reach (pixel-accurate) or a usable wall, the cursor is the hand. A click picks up the item or uses the wall.
+    - **Checked with queued mouse events:** the level 21 key was picked up by clicking its pixels (60 px above them shows the pointer); the level 21 switch opened its door; a held turn-around turned 160°.
 
 ## Next
 

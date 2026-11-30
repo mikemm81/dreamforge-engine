@@ -53,6 +53,8 @@ namespace DreamForge.World
         [Header("Speeds (live)")]
         [Tooltip("Mouse-held movement speed, as a multiple of walking speed.")]
         [SerializeField, Range(0.1f, 3f)] float moveSpeed = 1f;
+        [Tooltip("Turn-around zones: degrees per second while held. OBSERVED roughly (about 68).")]
+        [SerializeField, Range(10f, 360f)] float turnAroundSpeed = 68f;
         [Tooltip("Turning speed in degrees per second (mouse and keys).")]
         [SerializeField, Range(10f, 360f)] float turnSpeed = 53f;   // OBSERVED in the original: about 53 degrees a second
         [Header("Movement style")]
@@ -162,7 +164,6 @@ namespace DreamForge.World
             if (z == Zone.None) z = ZoneAt(p);
             if (z == Zone.None) return "nothing";
             if (stepMovement && IsContinuous(z)) { StartStep(z); return "step " + z; }
-            if (z == Zone.TurnAroundLeft || z == Zone.TurnAroundRight) { loader.Player.TurnBy(z == Zone.TurnAroundLeft ? -180f : 180f); return z.ToString(); }
             if (z == Zone.Use) return loader.UseFacing() ? "used" : "nothing to use";
             held = z;
             return z.ToString();
@@ -223,6 +224,8 @@ namespace DreamForge.World
                 case Zone.StrafeRight: stepTarget = centre + right * loader.CellSize; break;
                 case Zone.TurnLeft: stepTarget = t.position; stepYaw = yaw - 90f; break;
                 case Zone.TurnRight: stepTarget = t.position; stepYaw = yaw + 90f; break;
+                case Zone.TurnAroundLeft: stepTarget = t.position; stepYaw = yaw - 180f; break;
+                case Zone.TurnAroundRight: stepTarget = t.position; stepYaw = yaw + 180f; break;
             }
             stepTime = 0;
             stepping = true;
@@ -242,7 +245,8 @@ namespace DreamForge.World
         }
 
         static bool IsContinuous(Zone z) => z == Zone.Forward || z == Zone.Back || z == Zone.TurnLeft || z == Zone.TurnRight ||
-                                            z == Zone.StrafeLeft || z == Zone.StrafeRight;
+                                            z == Zone.StrafeLeft || z == Zone.StrafeRight ||
+                                            z == Zone.TurnAroundLeft || z == Zone.TurnAroundRight;
 
         /// <summary>Feeds one frame of movement for zone <paramref name="z"/> to the player.</summary>
         public void Drive(Zone z)
@@ -257,6 +261,9 @@ namespace DreamForge.World
                 case Zone.StrafeRight: player.ExternalMove = new Vector2(1, 0); break;
                 case Zone.TurnLeft: player.ExternalTurn = -1; break;
                 case Zone.TurnRight: player.ExternalTurn = 1; break;
+                // OBSERVED in the original: holding a turn-around zone turns continuously (N to W in about 1.3 s)
+                case Zone.TurnAroundLeft: player.TurnBy(-turnAroundSpeed * Time.deltaTime); break;
+                case Zone.TurnAroundRight: player.TurnBy(turnAroundSpeed * Time.deltaTime); break;
             }
         }
 
@@ -352,10 +359,10 @@ namespace DreamForge.World
         {
             if (Busy || freeMouseLook) return PointerCursor;
             if (MenuRect().Contains(p) || PortraitAt(p) >= 0) return HandCursor;
-            if (held == Zone.None && PadAt(p) == Zone.None && HandAt(p)) return HandCursor;
-            var z = held != Zone.None ? held : PadAt(p);
-            if (z == Zone.None) z = ZoneAt(p);
-            switch (z)
+            // OBSERVED in the original: over the view the cursor stays the pointer until the button is held;
+            // then it shows the arrow of the zone being driven.
+            if (held == Zone.None) return PadAt(p) == Zone.None && HandAt(p) ? HandCursor : PointerCursor;
+            switch (held)
             {
                 case Zone.TurnLeft: return 3;
                 case Zone.Forward: return 4;
