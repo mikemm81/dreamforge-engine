@@ -82,10 +82,33 @@ namespace DreamForge.World
         [Tooltip("Eye height as a fraction of one row. NOT FROM DATA: 0.5 puts the horizon halfway up a wall, " +
                  "as in a raycaster that draws walls evenly above and below it. Was 0.6.")]
         [SerializeField, Range(0.1f, 0.9f)] float eyeHeight = DefaultEyeHeight;
-        [Tooltip("Vertical field of view in degrees. NOT FROM DATA.")]
+        [Tooltip("Vertical field of view in degrees, used only when Original Projection is off. NOT FROM DATA.")]
         [SerializeField, Range(30f, 100f)] float verticalFov = 60f;
+        [Tooltip("On: the original's projection, the same view angle across and down the 3D view whatever its " +
+                 "shape on screen (OBSERVED, see ViewAngle). Off: an ordinary camera with Vertical Fov.")]
+        [SerializeField] bool originalProjection = true;
+        [Tooltip("View angle across and down the 3D view, in degrees (Original Projection). OBSERVED: about 82.")]
+        [SerializeField, Range(40f, 120f)] float viewAngle = ObservedViewAngle;
 
-        public const float DefaultEyeHeight = 0.5f;
+        /// <summary>
+        /// OBSERVED in the original (DOSBox screenshot of the quick-start view compared with ours at the same spot,
+        /// in the same pixel layout): at equal width its view is about 0.66 as tall as an ordinary 60-degree camera's
+        /// (walls 85 vs 128 pixels), and the painting is 1.11 times as wide. Both fit one angle of about 82 degrees
+        /// across and down the 256 x 256 viewport, which the 4:3 display then stretches 5/3 wide. Sprites need no
+        /// change of their own.
+        /// </summary>
+        public const float ObservedViewAngle = 82f;
+
+        /// <summary>Applies the projection to the player's camera (each frame: other code may reset it).</summary>
+        void ApplyProjection()
+        {
+            var cam = player?.Eye;
+            if (cam == null) return;
+            if (!originalProjection) { cam.ResetProjectionMatrix(); cam.fieldOfView = verticalFov; return; }
+            cam.projectionMatrix = Matrix4x4.Perspective(viewAngle, 1f, cam.nearClipPlane, cam.farClipPlane);
+        }
+
+        public const float DefaultEyeHeight = 0.6f;   // OBSERVED: the painting in the quick-start view lines up at 0.6 (with the original projection)
 
         [Header("Player")]
         [Tooltip("When the party's save loads, start in its level, position and facing instead of Level Number.")]
@@ -363,6 +386,7 @@ namespace DreamForge.World
             if (player != null && (!Mathf.Approximately(player.Eye.transform.localPosition.y, rowHeight * eyeHeight) ||
                                    !Mathf.Approximately(player.Eye.fieldOfView, verticalFov)))
                 ConfigurePlayer();
+            ApplyProjection();
             if (!Mathf.Approximately(cellSize, builtCell) || !Mathf.Approximately(rowHeight, builtRow) ||
                 tintVanishingWalls != builtTint || textured != builtTextured)
                 Rebuild();
@@ -753,6 +777,7 @@ namespace DreamForge.World
             float radius = rowHeight / 6f;   // 0.5 m at the default row height, whatever the cell width
             player.Configure(height, radius, rowHeight * eyeHeight);
             player.Eye.fieldOfView = verticalFov;
+            ApplyProjection();
         }
 
         void PlaceTopDownCamera()

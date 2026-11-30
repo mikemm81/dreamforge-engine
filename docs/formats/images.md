@@ -76,7 +76,12 @@ Found by looking at the pictures with palette 0, and measured from their own bla
   - **The compass:** W is our yaw 180, N is yaw 270, E is yaw 0.
   - **The opening screen confirms:** the women's portrait offset (+48), and that party slots fill the portrait boxes left to right. HP is a vertical orange bar beside each portrait, with no names. Hand-slot icons sit above each portrait.
   - **The play-screen frame is purple** in the original. Its colours 104–127 show as palette 0's colours 152–175, a shift of +48. Checked pixel by pixel against a DOSBox screenshot: the mean error per pixel drops from 80 to 23, and most of what remains is the empty portrait boxes. What sets the shift (an interface colour option, the party, the area) is not known.
-  - **Sprites look about 0.7 as tall** relative to walls as ours (chairs, bar). Not yet acted on.
+  - **Projection *(observed)*.** First I made a fair comparison: our view rendered at 5:3, in the same pixel layout as the DOSBox screenshot (pixels doubled across), from the save's spot.
+    - At equal width the original's whole view was about 0.66 as tall as ours: walls 85 vs 128 pixels, and the painting and chairs the same. It was not only the sprites.
+    - The painting was 1.11 times as wide in the original.
+    - Both fit one angle of about 82° across and down the 256 × 256 viewport, which the 4:3 display stretches 5/3 wide.
+    - With that projection, the painting's height on screen puts the eye at 0.6 of a row (with an eye height of 0.5 it sits 3–5 pixels high).
+    - The engine now uses the original projection (82°) and eye 0.6. Sprite scale is unchanged.
   - **Not observed:** pickup and the hand cursor in the original (no item was reached), and walking speed.
 - **`RES2` entry 90 looks like the frame of the character screen.** It has a black 150 × 203 box at (4, 7) and stone text panels.
   - The pieces that go in it are separate pictures in `RES2`: wooden mannequins with equipment slots (human, entry 12 on, and centaur), 80 pixels wide; a 4 × 3 grid of 12 slots; a pouch; stone panels.
