@@ -71,6 +71,77 @@ namespace DreamForge.World
             DeriveCellSize();
         }
 
+        [Header("HD textures")]
+        [Tooltip("Use upscaled wall, floor and ceiling textures from the HD folder's RES4 subfolder when present " +
+                 "(docs/hd-textures.md). Takes effect when Play starts.")]
+        [SerializeField] bool hdOverrides = true;
+
+        string hdFolder;
+
+        /// <summary>The HD folder (data-path.txt "game.hd", or the game folder + "_hd"), or null.</summary>
+        public string HdFolder => hdFolder;
+        /// <summary>RES4 entries drawn from HD override files so far this session.</summary>
+        public IReadOnlyCollection<int> HdOverridden => textureCache != null ? (IReadOnlyCollection<int>)textureCache.Overridden : Array.Empty<int>();
+
+        /// <summary>
+        /// Writes the ORIGINAL RES4 textures the current level uses as PNGs to "HD folder\originals\RES4\&lt;entry&gt;.png",
+        /// with a list (level NN textures.txt) saying where each is used. For upscaling: put the results in
+        /// "HD folder\RES4\". The folder is outside the repository: never commit it. Returns the list's path.
+        /// </summary>
+        [ContextMenu("Export this level's textures for HD")]
+        public string ExportLevelTextures()
+        {
+            if (hdFolder == null || parsedLevel == null || levelTextures == null || textureCache == null) { Debug.LogWarning("[HD] nothing to export"); return null; }
+            string outDir = System.IO.Path.Combine(hdFolder, "originals", "RES4");
+            System.IO.Directory.CreateDirectory(outDir);
+            var uses = new SortedDictionary<int, SortedSet<string>>();
+            void Use(int entry, string what) { if (entry < 0) return; if (!uses.TryGetValue(entry, out var set)) uses[entry] = set = new SortedSet<string>(); set.Add(what); }
+            var lv = parsedLevel; int rows = LevelTextures.Rows(lv.Header);
+            int[] dx = { 0, 1, 0, -1 }, dy = { 1, 0, -1, 0 };
+            for (int y = 0; y < lv.Height; y++)
+            for (int x = 0; x < lv.Width; x++)
+            {
+                var cell = lv.At(x, y);
+                if (cell.IsOpen) continue;
+                for (int k = 0; k < 4; k++)
+                {
+                    int nx = x + dx[k], ny = y + dy[k];
+                    if (nx < 0 || ny < 0 || nx >= lv.Width || ny >= lv.Height || !lv.At(nx, ny).IsOpen) continue;
+                    int face = LevelTextures.FaceTowards(dx[k], dy[k]);
+                    for (int row = 0; row < rows; row++)
+                    for (int half = 0; half < 2; half++)
+                    {
+                        var r = levelTextures.Resolve(cell.WallType, face, row, half);
+                        if (r.Kind == FaceTextureKind.Missing) continue;
+                        Use(r.Entry, $"wall type {cell.WallType} face {face} {(rows > 1 ? (row == 0 ? "upper row " : "lower row ") : "")}{(half == 0 ? "left" : "right")} half (texture {r.Number}{(r.Kind == FaceTextureKind.Shape ? ", masked" : "")})");
+                    }
+                }
+            }
+            var h = lv.Header;
+            Use(levelTextures.TileEntry(h.FloorTile), $"floor (tile {h.FloorTile})");
+            if (h.CeilingTile >= 0) Use(levelTextures.TileEntry(h.CeilingTile), $"ceiling (tile {h.CeilingTile})");
+            if (overlays != null)
+                foreach (var o in overlays) Use(o.Entry, $"overlay: kind {o.Record.Kind} on wall ({o.Wall.x}, {o.Wall.y}) face {o.Face}");
+            var sb = new StringBuilder();
+            sb.AppendLine($"# Level {currentLevel}: RES4 entries it uses (written by ExportLevelTextures). Original PNGs are in this folder;");
+            sb.AppendLine($"# upscaled files go in {System.IO.Path.Combine(hdFolder, "RES4")} with the same name.");
+            int written = 0;
+            foreach (var kv in uses)
+            {
+                if (kv.Key == LevelTextures.Placeholder) continue;
+                byte[] png = textureCache.OriginalPng(kv.Key);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(outDir, kv.Key + ".png"), png);
+                written++;
+                var t = textureCache.Texture(kv.Key);
+                sb.AppendLine($"{kv.Key}.png ({t.width}x{t.height}{(textureCache.IsMasked(kv.Key) ? ", with transparency" : "")}): " +
+                              $"{string.Join("; ", kv.Value.Take(6))}{(kv.Value.Count > 6 ? $" (+{kv.Value.Count - 6} more)" : "")}");
+            }
+            string list = System.IO.Path.Combine(outDir, $"level {currentLevel:00} textures.txt");
+            System.IO.File.WriteAllText(list, sb.ToString());
+            Debug.Log($"[HD] wrote {written} original textures of level {currentLevel} to {outDir}");
+            return list;
+        }
+
         [Header("Look (live)")]
         [Tooltip("Real wall, floor and ceiling textures; off = the debug colours by wall type.")]
         [SerializeField] bool textured = true;
@@ -368,6 +439,8 @@ namespace DreamForge.World
                 init = null;
             }
             textureCache = new LevelTextureCache(res4, palette, material);
+            hdFolder = DataPaths.HdFolder(game, localFolderOverride);
+            if (hdOverrides && hdFolder != null) textureCache.OverrideFolder = System.IO.Path.Combine(hdFolder, "RES4");
             spriteCache = res3 != null ? new LevelTextureCache(res3, palette, material, spriteCanvas: true) : null;
         }
 
@@ -445,6 +518,8 @@ namespace DreamForge.World
             {
                 foreach (var w in levelTextures.Warnings) Debug.LogWarning($"[WALK] level {currentLevel}: {w}");
                 foreach (var w in textureCache.Warnings.Distinct()) Debug.LogWarning($"[WALK] level {currentLevel}: {w}");
+                if (textureCache.Overridden.Count > 0)
+                    Debug.Log($"[HD] {textureCache.Overridden.Count} texture(s) from {textureCache.OverrideFolder}: {string.Join(", ", textureCache.Overridden.OrderBy(k => k))}");
                 textureCache.Warnings.Clear();
             }
         }

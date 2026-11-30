@@ -30,6 +30,9 @@ strahd.install  = /games/Strahds Possession/RLOFT
 strahd.cd       = /games/data/strahd_cd/RLOFT
 prophet.install = /games/Stone Prophet/PROPHET
 prophet.cd      = /games/data/prophet_cd
+
+# Optional: where your own upscaled textures are (see docs/hd-textures.md). Outside the repository.
+# menzo.hd = /games/menzo_hd
 ```
 
 `install` is the folder that holds `CODE.2`; `cd` is the one that holds `RES9`.

@@ -25,6 +25,23 @@ namespace DreamForge.Data
 #endif
         }
 
+        /// <summary>
+        /// The HD override folder for <paramref name="game"/> (docs/hd-textures.md): the "game.hd" line of
+        /// data-path.txt if there is one, otherwise a folder next to the game folder named after it with "_hd"
+        /// (for example D:\Games\menzo -> D:\Games\menzo_hd). Null if neither can be worked out. The folder need
+        /// not exist; it lives outside the repository and is never committed.
+        /// </summary>
+        public static string HdFolder(string game, string overrideFolder)
+        {
+            var map = Load(out _);
+            if (map != null && map.TryGetValue(game + ".hd", out string hd) && hd.Length > 0) return hd;
+            string install = !string.IsNullOrWhiteSpace(overrideFolder) ? overrideFolder.Trim()
+                           : map != null ? GameFolders(map, game).Find(d => d.Length > 0) : null;
+            if (string.IsNullOrEmpty(install)) return null;
+            install = install.TrimEnd('/', '\\');
+            return install + "_hd";
+        }
+
         /// <summary>Parses "key = path" lines; '#' starts a comment line. Keys are case-insensitive.</summary>
         public static Dictionary<string, string> Parse(string text)
         {

@@ -36,6 +36,57 @@ namespace DreamForge.World
             this.baseMaterial = baseMaterial;
         }
 
+        /// <summary>
+        /// HD override folder for these entries (docs/hd-textures.md), e.g. "...\menzo_hd\RES4", or null. When a
+        /// file "&lt;entry&gt;.png" is there, it is used instead of the decoded original, with bilinear filtering and
+        /// mipmaps. Its size is free; the same UVs map it onto the same face. Entries without a file stay original.
+        /// </summary>
+        public string OverrideFolder { get; set; }
+
+        /// <summary>Entries loaded from the override folder so far.</summary>
+        public System.Collections.Generic.HashSet<int> Overridden { get; } = new System.Collections.Generic.HashSet<int>();
+
+        /// <summary>Path of the override file for <paramref name="key"/> (whether or not it exists), or null.</summary>
+        public string OverridePath(int key) =>
+            string.IsNullOrEmpty(OverrideFolder) || key < 0 ? null : System.IO.Path.Combine(OverrideFolder, key + ".png");
+
+        Texture2D LoadOverride(int key)
+        {
+            string path = OverridePath(key);
+            if (path == null || !System.IO.File.Exists(path)) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: true, linear: false)
+            {
+                name = $"RES4 entry {key} (HD override)", filterMode = FilterMode.Trilinear,
+                wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave,
+            };
+            if (!t.LoadImage(System.IO.File.ReadAllBytes(path), markNonReadable: false))
+            {
+                Warnings.Add($"HD override {path} could not be read; using the original");
+                UnityEngine.Object.Destroy(t);
+                return null;
+            }
+            t.wrapMode = TextureWrapMode.Clamp;
+            Overridden.Add(key);
+            return t;
+        }
+
+        /// <summary>The original texture of <paramref name="key"/> as PNG (the override is ignored), for exporting.</summary>
+        public byte[] OriginalPng(int key)
+        {
+            string keep = OverrideFolder;
+            bool had = textures.TryGetValue(key, out var cached);
+            OverrideFolder = null;
+            textures.Remove(key);
+            try { return ImageConversion.EncodeToPNG(Texture(key)); }
+            finally
+            {
+                var fresh = textures.TryGetValue(key, out var f) ? f : null;
+                if (had) textures[key] = cached; else textures.Remove(key);
+                if (fresh != null && fresh != cached) UnityEngine.Object.Destroy(fresh);
+                OverrideFolder = keep;
+            }
+        }
+
         /// <summary>Problems met while decoding (e.g. a shape whose canvas is not 64 x 192).</summary>
         public System.Collections.Generic.List<string> Warnings { get; } = new System.Collections.Generic.List<string>();
 
@@ -62,6 +113,7 @@ namespace DreamForge.World
         public Texture2D Texture(int key)
         {
             if (textures.TryGetValue(key, out var t)) return t;
+            if ((t = LoadOverride(key)) != null) { textures[key] = t; return t; }
             if (key == LevelTextures.Placeholder || res == null || palette == null)
                 t = Make(2, 2, new byte[] { 255, 0, 255, 255, 40, 0, 40, 255, 40, 0, 40, 255, 255, 0, 255, 255 }, "placeholder");
             else if (IsMasked(key) && spriteCanvas)
