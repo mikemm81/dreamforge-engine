@@ -75,7 +75,7 @@ Found by looking at the pictures with palette 0, and measured from their own bla
   - **Turning is about 53° per second**, measured on the compass strip. Holding the turn-around zone turns continuously, not a single 180°.
   - **The compass:** W is our yaw 180, N is yaw 270, E is yaw 0.
   - **The opening screen confirms:** the women's portrait offset (+48), and that party slots fill the portrait boxes left to right. HP is a vertical orange bar beside each portrait, with no names. Hand-slot icons sit above each portrait.
-  - **The play-screen frame is purple** in the original, so its palette is not palette 0.
+  - **The play-screen frame is purple** in the original. Its colours 104–127 show as palette 0's colours 152–175, a shift of +48. Checked pixel by pixel against a DOSBox screenshot: the mean error per pixel drops from 80 to 23, and most of what remains is the empty portrait boxes. What sets the shift (an interface colour option, the party, the area) is not known.
   - **Sprites look about 0.7 as tall** relative to walls as ours (chairs, bar). Not yet acted on.
   - **Not observed:** pickup and the hand cursor in the original (no item was reached), and walking speed.
 - **`RES2` entry 90 looks like the frame of the character screen.** It has a black 150 × 203 box at (4, 7) and stone text panels.

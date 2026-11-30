@@ -19,7 +19,7 @@ namespace DreamForge.World
     ///   11 hand.
     /// - The play screen's arrow pad (RES2 95) is a 3 x 3 grid: turn left / forward / turn right, turn around
     ///   left / forward / turn around right, strafe left / back / strafe right (its top middle button shows a
-    ///   double arrow). The view zones follow the same grid, with "use" (E) in the middle.
+    ///   double arrow). The view zones follow the same grid; the middle does nothing (observed).
     /// - The menu button is the small bar at the top right of the play screen.
     /// - Over an item lying in reach, or a wall switch, lock or examine spot, the cursor is the hand (11); a
     ///   click picks the item up or uses the wall (E still does the same for what is in front).
@@ -164,7 +164,9 @@ namespace DreamForge.World
             if (z == Zone.None) z = ZoneAt(p);
             if (z == Zone.None) return "nothing";
             if (stepMovement && IsContinuous(z)) { StartStep(z); return "step " + z; }
-            if (z == Zone.Use) return loader.UseFacing() ? "used" : "nothing to use";
+            // OBSERVED in the original: the middle of the view shows the pointer and a click there neither moves
+            // nor uses anything (items and switches are clicked with the hand cursor; E still uses).
+            if (z == Zone.Use) return "middle: nothing";
             held = z;
             return z.ToString();
         }

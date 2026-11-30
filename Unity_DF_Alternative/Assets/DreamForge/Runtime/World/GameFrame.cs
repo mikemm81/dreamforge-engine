@@ -25,6 +25,16 @@ namespace DreamForge.World
         [SerializeField] bool show = true;
         [Tooltip("Write each character's name and hit points over the bottom of the portrait (not from the game).")]
         [SerializeField] bool labels = true;
+        [Tooltip("Colours 104-127 of the frame are shifted by this many palette entries. OBSERVED in the original " +
+                 "(DOSBox, quick-start game): 48, which gives the purple frame; 0 gives the blue of palette 0.")]
+        [SerializeField, Range(0, 128)] int frameColourShift = ObservedColourShift;
+
+        /// <summary>
+        /// OBSERVED in the original: its frame is purple. The frame's colours 104-127 show as palette 0's
+        /// colours 152-175 (checked pixel by pixel against a DOSBox screenshot: mean error 80 -> 23 per pixel).
+        /// Why (an interface colour option, the party, the area) is not known.
+        /// </summary>
+        public const int ObservedColourShift = 48, ShiftedFirst = 104, ShiftedLast = 127;
 
         public const int ScreenEntry = 95, Width = 320, Height = 400, PortraitPalette = 0;
         public const float DisplayAspect = 4f / 3f;
@@ -63,6 +73,9 @@ namespace DreamForge.World
                 if (resPath == null || colorsPath == null) { LoadError = e1 ?? e2; Debug.LogWarning($"[FRAME] {LoadError}"); return false; }
                 var res = ResFile.Open(resPath);
                 var sheet = SpriteSheet.Decode(res.ReadEntry(res.Entries[ScreenEntry]));
+                if (frameColourShift != 0)
+                    for (int i = 0; i < sheet.Pixels.Length; i++)
+                        if (sheet.Pixels[i] >= ShiftedFirst && sheet.Pixels[i] <= ShiftedLast) sheet.Pixels[i] = (byte)Mathf.Min(255, sheet.Pixels[i] + frameColourShift);
                 byte[] rgba = sheet.ToRgbaImage(ColorsFile.Open(colorsPath).Get(PortraitPalette), out int w, out int h);
                 if (w != Width || h != Height) throw new InvalidOperationException($"RES2 entry {ScreenEntry} is {w}x{h}, expected {Width}x{Height}");
                 // The viewport is see-through, so the 3D view shows in it.
