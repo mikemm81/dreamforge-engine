@@ -142,6 +142,54 @@ namespace DreamForge.World
             return list;
         }
 
+        /// <summary>RES3 entries drawn from HD override files so far this session.</summary>
+        public IReadOnlyCollection<int> HdSpritesOverridden => spriteCache != null ? (IReadOnlyCollection<int>)spriteCache.Overridden : Array.Empty<int>();
+
+        /// <summary>
+        /// Writes the ORIGINAL RES3 sprite pictures the current level draws (items, objects, NPCs; every view of
+        /// a multi-view sprite) as PNGs with transparency to "HD folder\originals\RES3\&lt;entry&gt;.png", with a list
+        /// (level NN sprites.txt) saying which thing and view each is. Upscaled files go in "HD folder\RES3\".
+        /// Returns the list's path.
+        /// </summary>
+        [ContextMenu("Export this level's sprites for HD")]
+        public string ExportLevelSprites()
+        {
+            if (hdFolder == null || spriteCache == null || spritesParent == null) { Debug.LogWarning("[HD] no sprites to export"); return null; }
+            string outDir = System.IO.Path.Combine(hdFolder, "originals", "RES3");
+            System.IO.Directory.CreateDirectory(outDir);
+            var uses = new SortedDictionary<int, SortedSet<string>>();
+            void Use(Material m, string what)
+            {
+                var tex = m != null ? m.mainTexture : null;
+                var match = tex != null ? System.Text.RegularExpressions.Regex.Match(tex.name, @"entry (\d+)") : null;
+                if (match == null || !match.Success) return;
+                int entry = int.Parse(match.Groups[1].Value);
+                if (!uses.TryGetValue(entry, out var set)) uses[entry] = set = new SortedSet<string>();
+                set.Add(what);
+            }
+            foreach (Transform t in spritesParent.transform)
+            {
+                string thing = System.Text.RegularExpressions.Regex.Replace(t.name, @" carrying .*$", "");
+                var views = t.GetComponent<SpriteViews>();
+                if (views != null)
+                    for (int v = 0; v < views.Views.Count; v++) Use(views.Views[v], $"{thing}, view {v} of {views.Views.Count}");
+                else Use(t.GetComponent<Renderer>()?.sharedMaterial, thing);
+            }
+            var sb = new StringBuilder();
+            sb.AppendLine($"# Level {currentLevel}: RES3 sprite entries it draws (written by ExportLevelSprites). Original PNGs (with transparency) are here;");
+            sb.AppendLine($"# upscaled files go in {System.IO.Path.Combine(hdFolder, "RES3")} with the same name. Each view of a multi-view sprite is its own entry.");
+            foreach (var kv in uses)
+            {
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(outDir, kv.Key + ".png"), spriteCache.OriginalPng(kv.Key));
+                var size = spriteCache.Size(kv.Key);
+                sb.AppendLine($"{kv.Key}.png ({size.x}x{size.y}): {string.Join("; ", kv.Value.Take(4))}{(kv.Value.Count > 4 ? $" (+{kv.Value.Count - 4} more)" : "")}");
+            }
+            string list = System.IO.Path.Combine(outDir, $"level {currentLevel:00} sprites.txt");
+            System.IO.File.WriteAllText(list, sb.ToString());
+            Debug.Log($"[HD] wrote {uses.Count} original sprite pictures of level {currentLevel} to {outDir}");
+            return list;
+        }
+
         [Header("Look (live)")]
         [Tooltip("Real wall, floor and ceiling textures; off = the debug colours by wall type.")]
         [SerializeField] bool textured = true;
@@ -442,6 +490,7 @@ namespace DreamForge.World
             hdFolder = DataPaths.HdFolder(game, localFolderOverride);
             if (hdOverrides && hdFolder != null) textureCache.OverrideFolder = System.IO.Path.Combine(hdFolder, "RES4");
             spriteCache = res3 != null ? new LevelTextureCache(res3, palette, material, spriteCanvas: true) : null;
+            if (spriteCache != null && hdOverrides && hdFolder != null) spriteCache.OverrideFolder = System.IO.Path.Combine(hdFolder, "RES3");
         }
 
         void Update()
@@ -518,6 +567,8 @@ namespace DreamForge.World
             {
                 foreach (var w in levelTextures.Warnings) Debug.LogWarning($"[WALK] level {currentLevel}: {w}");
                 foreach (var w in textureCache.Warnings.Distinct()) Debug.LogWarning($"[WALK] level {currentLevel}: {w}");
+                if (spriteCache != null && spriteCache.Overridden.Count > 0)
+                    Debug.Log($"[HD] {spriteCache.Overridden.Count} sprite(s) from {spriteCache.OverrideFolder}: {string.Join(", ", spriteCache.Overridden.OrderBy(k => k))}");
                 if (textureCache.Overridden.Count > 0)
                     Debug.Log($"[HD] {textureCache.Overridden.Count} texture(s) from {textureCache.OverrideFolder}: {string.Join(", ", textureCache.Overridden.OrderBy(k => k))}");
                 textureCache.Warnings.Clear();

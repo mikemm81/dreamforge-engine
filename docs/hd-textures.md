@@ -1,6 +1,6 @@
 # HD texture overrides
 
-The engine can draw your own upscaled wall, floor and ceiling textures in place of the originals. This is for personal use. **The HD folder holds game art: it lives outside this repository and must never be committed.**
+The engine can draw your own upscaled wall, floor and ceiling textures, and sprites (NPCs, furniture and objects, items), in place of the originals. This is for personal use. **The HD folder holds game art: it lives outside this repository and must never be committed.**
 
 ## Where the folder is
 
@@ -23,6 +23,9 @@ The Unity console shows the folder in use on the `[HD]` line when overrides load
      level 01 textures.txt    where each entry is used
   RES4\             your upscaled files: the engine reads these
      19.png  ...
+  originals\RES3\   exported sprite originals (with transparency)
+     1048.png  ...  level 01 sprites.txt
+  RES3\             your upscaled sprites: the engine reads these
 ```
 
 - **One file per `RES4` entry,** named `<entry number>.png` with no leading zeros, e.g. `19.png` or `996.png`.
@@ -30,6 +33,24 @@ The Unity console shows the folder in use on the `[HD]` line when overrides load
 - **Keep transparency** in masked walls and overlays (dartboard, banners), which are drawn with cut-out transparency.
 - **Partial sets work.** Only entries with a file in `RES4\` change; everything else stays original.
 - **Changes need a restart:** new files are picked up when Play starts.
+
+## Sprites (`RES3`)
+
+- **One file per `RES3` entry,** named `<entry number>.png` in `RES3\`. Keep the transparency.
+- **Multi-view sprites:** every view of a sprite is its own entry. An NPC has 6 views, chairs and tables 8, the bar pieces 16, and each view is a separate picture. The export's list says which thing and view each file is ("NPC 50 INNKEEPER, view 0 of 6"). View 0 is the front, and views go clockwise seen from above.
+- **Shared entries:** one entry can serve several things, so replacing it changes all of them. The list shows every user.
+- **Size:** any. A sprite keeps its original size in the world, collision and click area, all worked out from the original picture. The HD file only adds detail.
+- **What's drawn:** only frame 0 (standing still), since nothing is animated yet.
+- **Export:** right-click **LevelLoader** in Play mode and choose **Export this level's sprites for HD**. It writes `originals\RES3\` and `level NN sprites.txt`.
+
+Level 1 draws 95 sprite pictures, among them:
+
+| Entries | What |
+|---|---|
+| 1048, 1049, 1053 | the innkeeper (front and two three-quarter views; his other views are empty) |
+| 1958–1965 | a table (object 78, 8 views) |
+| 1966–1981 | the bar pieces (16 views) |
+| 2577–2592 | object types 181 and 182 (8 views each) |
 
 ## Exporting a level's originals
 
@@ -52,5 +73,5 @@ Level 1 (the inn, wall set 0) uses 15 entries:
 
 ## Notes
 
-- **Only `RES4` is overridden** (walls, floor and ceiling, wall overlays). Sprites (`RES3`), portraits and the play screen are not yet.
+- **Overridden so far:** walls, floor and ceiling, and wall overlays (`RES4`), and sprites (`RES3`). Portraits, item icons and the play screen are not overridden yet.
 - **The face check will fail for overridden faces.** It compares rendered walls with the decoded originals (`[CHECK]` at the start of Play).

@@ -47,6 +47,8 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 
 ## Next
 
+- **16-view objects may be wrong.** The bar pieces (object types 0–2: base 20, 16 views) use `RES3` entries 1966–1981. The chair (type 79: base 28, 8 views) uses 1974–1981. So bar views 8–15 are chair pictures. *Stone Prophet*'s 16-view objects use 8 shapes, so M's may too (each view maybe used twice, or mirrored). Check how the bar looks from behind in the game before changing anything.
+
 - **Kind 0 records ("decals").** 173 in M, all face 0, position 0, flags 0x10, with the high byte of 0x08 on a wall texture. Not wall pictures; meaning unknown.
 - **Overlay half.** Which half of the face an even overlay position is on is not settled (`WallOverlays.EvenPositionHalf`); check level 1's pictures in the game.
 - **Sky.** Levels with ceiling tile −1 show the background colour and no ceiling; sky art is not drawn yet.

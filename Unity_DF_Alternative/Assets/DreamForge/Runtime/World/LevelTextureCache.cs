@@ -56,7 +56,7 @@ namespace DreamForge.World
             if (path == null || !System.IO.File.Exists(path)) return null;
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: true, linear: false)
             {
-                name = $"RES4 entry {key} (HD override)", filterMode = FilterMode.Trilinear,
+                name = $"{(spriteCanvas ? "RES3" : "RES4")} entry {key} (HD override)", filterMode = FilterMode.Trilinear,
                 wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave,
             };
             if (!t.LoadImage(System.IO.File.ReadAllBytes(path), markNonReadable: false))
@@ -71,21 +71,7 @@ namespace DreamForge.World
         }
 
         /// <summary>The original texture of <paramref name="key"/> as PNG (the override is ignored), for exporting.</summary>
-        public byte[] OriginalPng(int key)
-        {
-            string keep = OverrideFolder;
-            bool had = textures.TryGetValue(key, out var cached);
-            OverrideFolder = null;
-            textures.Remove(key);
-            try { return ImageConversion.EncodeToPNG(Texture(key)); }
-            finally
-            {
-                var fresh = textures.TryGetValue(key, out var f) ? f : null;
-                if (had) textures[key] = cached; else textures.Remove(key);
-                if (fresh != null && fresh != cached) UnityEngine.Object.Destroy(fresh);
-                OverrideFolder = keep;
-            }
-        }
+        public byte[] OriginalPng(int key) => ImageConversion.EncodeToPNG(Original(key));
 
         /// <summary>Problems met while decoding (e.g. a shape whose canvas is not 64 x 192).</summary>
         public System.Collections.Generic.List<string> Warnings { get; } = new System.Collections.Generic.List<string>();
@@ -110,10 +96,33 @@ namespace DreamForge.World
             return m;
         }
 
+        /// <summary>
+        /// The texture drawn for <paramref name="key"/>: the HD override when there is one, otherwise the decoded
+        /// original. The original is always decoded too: sizes, stubs and drawn widths come from it, so an HD
+        /// file of any size changes only the detail, never a sprite's size or collision.
+        /// </summary>
         public Texture2D Texture(int key)
         {
             if (textures.TryGetValue(key, out var t)) return t;
-            if ((t = LoadOverride(key)) != null) { textures[key] = t; return t; }
+            t = Decode(key);
+            var hd = LoadOverride(key);
+            if (hd != null) { originals[key] = t; textures[key] = hd; return hd; }
+            textures[key] = t;
+            return t;
+        }
+
+        readonly Dictionary<int, Texture2D> originals = new Dictionary<int, Texture2D>();
+
+        /// <summary>The decoded original of <paramref name="key"/> (also when an override is drawn).</summary>
+        public Texture2D Original(int key)
+        {
+            var t = Texture(key);
+            return originals.TryGetValue(key, out var o) ? o : t;
+        }
+
+        Texture2D Decode(int key)
+        {
+            Texture2D t;
             if (key == LevelTextures.Placeholder || res == null || palette == null)
                 t = Make(2, 2, new byte[] { 255, 0, 255, 255, 40, 0, 40, 255, 40, 0, 40, 255, 255, 0, 255, 255 }, "placeholder");
             else if (IsMasked(key) && spriteCanvas)
@@ -128,7 +137,6 @@ namespace DreamForge.World
                 var img = WallTexture.Decode(res, res.Entries[key]).Image;
                 t = Make(img.Width, img.Height, img.ToRgba(palette), $"RES4 entry {key}");
             }
-            textures[key] = t;
             return t;
         }
 
@@ -143,7 +151,7 @@ namespace DreamForge.World
         /// <summary>Texture size in texels (decodes the entry).</summary>
         public Vector2Int Size(int key)
         {
-            var t = Texture(key);
+            var t = Original(key);
             return new Vector2Int(t.width, t.height);
         }
 
@@ -154,7 +162,7 @@ namespace DreamForge.World
             w = 0;
             if (IsDrawn(key))
             {
-                var t = Texture(key);
+                var t = Original(key);
                 var px = t.GetPixels32();
                 int min = int.MaxValue, max = -1;
                 for (int y = 0; y < t.height; y++)
@@ -226,8 +234,10 @@ namespace DreamForge.World
         {
             foreach (var m in materials.Values) UnityEngine.Object.Destroy(m);
             foreach (var t in textures.Values) UnityEngine.Object.Destroy(t);
+            foreach (var t in originals.Values) UnityEngine.Object.Destroy(t);
             materials.Clear();
             textures.Clear();
+            originals.Clear();
         }
     }
 }

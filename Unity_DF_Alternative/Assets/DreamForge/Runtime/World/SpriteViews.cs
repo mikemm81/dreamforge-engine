@@ -25,6 +25,8 @@ namespace DreamForge.World
 
         public int CurrentView { get; private set; } = -1;
         public int ViewCount => materials?.Length ?? 0;
+        /// <summary>One material per view (null where the view is an empty stub).</summary>
+        public System.Collections.Generic.IReadOnlyList<Material> Views => materials;
         public float Heading => heading;
 
         /// <param name="views">One material per view; null where the view is an empty stub.</param>
