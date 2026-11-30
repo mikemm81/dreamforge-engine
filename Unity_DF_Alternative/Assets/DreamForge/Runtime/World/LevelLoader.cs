@@ -88,6 +88,8 @@ namespace DreamForge.World
         public const float DefaultEyeHeight = 0.5f;
 
         [Header("Player")]
+        [Tooltip("When the party's save loads, start in its level, position and facing instead of Level Number.")]
+        [SerializeField] bool startAtSavedPosition = true;
         [Tooltip("Objects and NPCs stop the player (checked in the game: the bar, tables and chairs block).")]
         [SerializeField] bool spritesBlock = true;
         [Tooltip("Cell to start in; (-1, -1) = the open cell nearest the middle with the most open neighbours.")]
@@ -193,7 +195,35 @@ namespace DreamForge.World
             if (GetComponent<InventoryPanel>() == null) gameObject.AddComponent<InventoryPanel>();
             if (GetComponent<PartyPanel>() == null) gameObject.AddComponent<PartyPanel>();
             LoadTextures();
-            LoadLevel(levelNumber, spawnCell.x >= 0 ? spawnCell : (Vector2Int?)null, 0f);
+            var party = GetComponent<PartyPanel>();
+            var save = party.Load() ? party.Save : null;
+            if (startAtSavedPosition && save != null && LoadLevelAt(save.Level, new Vector2((float)save.X, (float)save.Y), SaveAngleToYaw(save.Angle)))
+                Debug.Log($"[WALK] started where the save is: level {save.Level} at ({save.X:0.###}, {save.Y:0.###}), angle {save.Angle}");
+            else
+                LoadLevel(levelNumber, spawnCell.x >= 0 ? spawnCell : (Vector2Int?)null, 0f);
+        }
+
+        /// <summary>
+        /// INFERRED from data, NOT verified in the game: the save's angle (state block +0x44) is in degrees with
+        /// the same convention as spawn facing and the player's yaw (0 = towards y+1, clockwise seen from above).
+        /// Both sample saves hold 180 in the inn at (6.5, 4.5) and (6.09, 4.5), which faces the bar.
+        /// </summary>
+        public static float SaveAngleToYaw(int angle) => Mathf.Repeat(angle, 360f);
+
+        /// <summary>
+        /// Loads <paramref name="number"/> with the player at grid position <paramref name="pos"/> (cell + fraction,
+        /// as in saves and spawns) facing <paramref name="yaw"/>. Returns false if the level can't be loaded.
+        /// </summary>
+        public bool LoadLevelAt(int number, Vector2 pos, float yaw)
+        {
+            var cell = new Vector2Int(Mathf.FloorToInt(pos.x), Mathf.FloorToInt(pos.y));
+            if (!LoadLevel(number, cell, yaw) || currentLevel != number) return false;
+            if (playerCell == cell)   // not moved to another cell because the saved one is closed
+            {
+                player.Teleport(LevelGeometryBuilder.GridToWorld(pos.x, pos.y, cellSize) + Vector3.up * 0.05f, yaw);
+                ClearOfBlockers();
+            }
+            return true;
         }
 
         /// <summary>

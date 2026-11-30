@@ -60,6 +60,8 @@ def main():
     a = ap.parse_args()
     b = open(a.save, 'rb').read()
     print(f'{a.save}: {len(b)} bytes, title {b[:NAME].split(b"\0")[0].decode("latin-1")!r}')
+    level, y, x, angle = struct.unpack_from('<iiii', b, NAME + 0x38)   # state block: level, y, x (16.16), angle
+    print(f'position: level {level} x {x / 65536:.6f} y {y / 65536:.6f} angle {angle}')
     for i in range(4):
         c = character(b, PARTY + i * REC)
         if c['status'] & 0x8000 and not a.all:

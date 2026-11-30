@@ -47,12 +47,15 @@ namespace DreamForge.World
 
         void Awake() => loader = GetComponent<LevelLoader>();
 
-        void Start() => Load();
+        /// <summary>LevelLoader calls <see cref="Load"/> in its Awake, before the first level, so the save can
+        /// choose where to start. Loads here only if that didn't happen.</summary>
+        void Start() { if (save == null && LoadError == null) Load(); }
 
         /// <summary>Loads the save (and T, RES1, COLORS). Returns false and sets <see cref="LoadError"/> if it can't.</summary>
         public bool Load(string savePath = null)
         {
             LoadError = null;
+            if (loader == null) loader = GetComponent<LevelLoader>();
             try
             {
                 string game = loader.Game, over = loader.DataFolderOverride;

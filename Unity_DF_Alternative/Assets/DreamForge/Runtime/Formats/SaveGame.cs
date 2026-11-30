@@ -90,6 +90,15 @@ namespace DreamForge.Formats
         public Character[] BuiltIn { get; } = new Character[BuiltIns];
         public int Length { get; private set; }
 
+        /// <summary>State block +0x38: s32 level (docs/formats/saves.md).</summary>
+        public int Level { get; private set; }
+        /// <summary>State block +0x40 and +0x3C: s32 x and y in 16.16 fixed point, grid units (cell + fraction).</summary>
+        public double X { get; private set; }
+        public double Y { get; private set; }
+        /// <summary>State block +0x44: s32 angle. Degrees, 0 = y+1, clockwise (INFERRED, see LevelLoader).</summary>
+        public int Angle { get; private set; }
+        public const int PositionOffset = TitleSize + 0x38;
+
         public static SaveGame Open(string path) => Parse(File.ReadAllBytes(path));
 
         public static SaveGame Parse(byte[] b)
@@ -99,7 +108,14 @@ namespace DreamForge.Formats
                 throw new InvalidDataException($"SAVE.DAT: {b.Length} bytes is too short");
             int len = 0;
             while (len < TitleSize && b[len] != 0) len++;
-            var s = new SaveGame { Title = Encoding.GetEncoding(28591).GetString(b, 0, len), Length = b.Length };
+            var s = new SaveGame
+            {
+                Title = Encoding.GetEncoding(28591).GetString(b, 0, len), Length = b.Length,
+                Level = BitConverter.ToInt32(b, PositionOffset),
+                Y = BitConverter.ToInt32(b, PositionOffset + 4) / 65536.0,
+                X = BitConverter.ToInt32(b, PositionOffset + 8) / 65536.0,
+                Angle = BitConverter.ToInt32(b, PositionOffset + 12),
+            };
             for (int i = 0; i < PartySize; i++) s.Party[i] = Character.Parse(b, PartyOffset + i * Character.RecordSize);
             for (int i = 0; i < BuiltIns; i++) s.BuiltIn[i] = Character.Parse(b, builtInStart + i * Character.RecordSize);
             return s;
