@@ -48,6 +48,8 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 ## Next
 
 - **16-view objects may be wrong.** The bar pieces (object types 0–2: base 20, 16 views) use `RES3` entries 1966–1981. The chair (type 79: base 28, 8 views) uses 1974–1981. So bar views 8–15 are chair pictures. *Stone Prophet*'s 16-view objects use 8 shapes, so M's may too (each view maybe used twice, or mirrored). Check how the bar looks from behind in the game before changing anything.
+  - **The bar's own 8 pictures (1966–1973)** show the block turning through half a turn in 22.5° steps. 0 is the narrow end-on slice, 4 the full-depth side, and 5–7 mirror 3–1. A counter block looks the same after 180°, so the data points to **view v using picture v mod 8** *(likely)*. Each picture used for two neighbouring views (v ÷ 2) would put the side picture where an end-on slice belongs, so it doesn't fit.
+  - **Not observed in the original.** Views 8–15 show only from behind (the side towards the wall). The bar blocks you, and the benches stand against the door wall: from inside the door their pieces show views 7, 0 and 1, plus one view 8 too far away to compare. So level 1 never shows the wrong pictures in normal play. A freestanding 16-view object, on another level, is needed to check.
 
 - **Kind 0 records ("decals").** 173 in M, all face 0, position 0, flags 0x10, with the high byte of 0x08 on a wall texture. Not wall pictures; meaning unknown.
 - **Overlay half.** Which half of the face an even overlay position is on is not settled (`WallOverlays.EvenPositionHalf`); check level 1's pictures in the game.
