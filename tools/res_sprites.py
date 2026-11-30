@@ -81,15 +81,17 @@ def main():
         p = e0 + 5 + hl
         try:
             if comp == 0:
-                stream = d[p:p + cnt * w * h]
+                stream = d[p:min(e1, p + cnt * w * h)]
             elif comp == 1:
-                stream, _ = rle(d, p, cnt * w * h)
+                stream, _ = rle(d[:e1], p, cnt * w * h)
             elif comp == 3:
-                stream, _ = lzss(d, p, cnt * w * h, 0xFE)
+                stream, _ = lzss(d[:e1], p, cnt * w * h, 0xFE)
             else:
                 print(f'entry {i}: compression {comp} unsupported'); skipped += 1; continue
         except IndexError:
             print(f'entry {i}: stream ran out (cnt={cnt} {w}x{h} comp={comp})'); skipped += 1; continue
+        if len(stream) < cnt * w * h:   # never read past the entry (header-only stubs: RES1 427-432, 481, 583 in M)
+            print(f'entry {i}: entry ends after {len(stream)} of {cnt * w * h} bytes'); skipped += 1; continue
         t = None if tr == 0xFF else tr
         if h == 1 and cnt > 1:  # large image stored as cnt rows of height 1
             png(os.path.join(a.out, f'{i:04d}_img_{w}x{cnt}.png'), w, cnt, stream, pal, t)

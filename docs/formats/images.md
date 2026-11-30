@@ -29,6 +29,8 @@ Each sprite is `height × width` bytes, left to right and top to bottom. A large
 
 Type 2 has the same header, at the end of the data.
 
+**Header-only entries (M).** Eight type 1 entries in `RES1` (427–432, 481, 583) end right after the 8-byte header and hold no pixels. A decoder that keeps reading takes the next entry's data. Checked: the engine's decoder and `tools/res_sprites.py` agree on all 972 type 1 entries in M's `RES0`, `RES1`, `RES2`, `RES7` and `RES8`, and both skip these eight.
+
 ## Walls and tiles (`RES4`)
 
 | | Walls | Floor/ceiling tiles |
