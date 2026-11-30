@@ -27,6 +27,7 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 21. Party: the party is loaded from a save (the first `SAVEnn` folder, or the one set in the inspector). A panel shows portraits, names, classes and hit points, P toggles it, and 1–4 or C open a read-only character sheet: race, sex, alignment, classes and levels, XP, HP, base AC, THAC0, abilities, equipment and backpack. The C# reader matches `tools/save_dump.py` line for line on both saves, and Drizzt reads as his published statistics.
 22. Start where the save is: the party's save gives the level, position and facing. A Start At Saved Position switch (on by default) falls back to Level Number. Checked: the engine starts at the save's exact 16.16 position (6.5, 4.5) and (6.088, 4.5), yaw 180.
 23. Armour class on the character sheet: base AC plus each worn item's AC byte, the magic plus of armour and shields, and the published dexterity adjustment, with the breakdown shown. An independent Python calculation gives the same result for all 10 characters in the quick-start save (Dulcineao 1, Aldicow 7, Drizzt −3).
+24. The game's play screen (`RES2` 95) around the 3D view, which is drawn in the screen's 256 × 256 viewport, with the party portraits in its four boxes. H toggles it. The character screen keeps the engine's layout, because where its pieces go isn't in the data.
 
 ## Next
 

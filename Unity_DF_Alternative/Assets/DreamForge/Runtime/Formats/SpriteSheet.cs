@@ -52,6 +52,26 @@ namespace DreamForge.Formats
             return new SpriteSheet(count, width, height, transparent, compression, pixels);
         }
 
+        /// <summary>
+        /// A large picture stored as <see cref="Count"/> sprites of height 1, one per row (docs/formats/images.md):
+        /// all of them as one <see cref="Width"/> x (<see cref="Count"/> x <see cref="Height"/>) RGBA image, top row first.
+        /// </summary>
+        public byte[] ToRgbaImage(Palette palette, out int width, out int height)
+        {
+            width = Width;
+            height = Count * Height;
+            var o = new byte[Pixels.Length * 4];
+            for (int i = 0; i < Pixels.Length; i++)
+            {
+                int k = Pixels[i], c = k * 3;
+                o[i * 4] = palette.Rgb[c];
+                o[i * 4 + 1] = palette.Rgb[c + 1];
+                o[i * 4 + 2] = palette.Rgb[c + 2];
+                o[i * 4 + 3] = (byte)(Transparent != NoTransparency && k == Transparent ? 0 : 255);
+            }
+            return o;
+        }
+
         /// <summary>Sprite <paramref name="index"/> as RGBA, top row first; the transparent colour gets alpha 0.</summary>
         public byte[] ToRgba(int index, Palette palette)
         {

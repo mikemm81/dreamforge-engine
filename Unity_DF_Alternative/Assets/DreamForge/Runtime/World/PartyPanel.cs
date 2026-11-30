@@ -200,7 +200,10 @@ namespace DreamForge.World
                 shadow = new GUIStyle(label);
                 white = Texture2D.whiteTexture;
             }
-            if (panelVisible && !(sheetVisible && selected >= 0)) DrawPanel();   // the sheet covers the panel
+            GUI.depth = 0;   // over the game frame
+            var frame = GetComponent<GameFrame>();
+            bool framed = frame != null && frame.Showing;   // the frame shows the portraits itself
+            if (panelVisible && !framed && !(sheetVisible && selected >= 0)) DrawPanel();   // the sheet covers the panel
             if (sheetVisible && selected >= 0) DrawSheet(save.Party[selected]);
         }
 

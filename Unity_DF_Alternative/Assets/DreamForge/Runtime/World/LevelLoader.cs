@@ -194,6 +194,7 @@ namespace DreamForge.World
             DeriveCellSize();
             if (GetComponent<InventoryPanel>() == null) gameObject.AddComponent<InventoryPanel>();
             if (GetComponent<PartyPanel>() == null) gameObject.AddComponent<PartyPanel>();
+            if (GetComponent<GameFrame>() == null) gameObject.AddComponent<GameFrame>();
             LoadTextures();
             var party = GetComponent<PartyPanel>();
             var save = party.Load() ? party.Save : null;
@@ -930,7 +931,7 @@ namespace DreamForge.World
                 sb.Append($"  debug colours; ceiling: {(h.CeilingTile == -1 ? "sky (grey)" : "tile " + h.CeilingTile)}\n");
             sb.Append($"  spawn cell ({spawn.x}, {spawn.y}); doors {meshes.DoorCells}; items lying {play.Items.Count} " +
                       $"(carried by NPCs {play.CarriedItems}); inventory {inventory.Items.Count}\n  {SpriteStats}\n");
-            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches, locks) or pick up an item, I inventory ([ ] select, G drop), L on-screen log, - = texel aspect, 1-4 / C character sheet, P party panel, Tab top-down view, Esc release\n");
+            sb.Append("  controls: click to capture the mouse, WASD/arrows, Shift to run, E use (wall switches, locks) or pick up an item, I inventory ([ ] select, G drop), L on-screen log, - = texel aspect, 1-4 / C character sheet, P party panel, H game screen frame, Tab top-down view, Esc release\n");
             sb.Append("  wall-type legend (map char, index, debug RGB, cells):");
             foreach (var kv in meshes.WallTypeCells)
                 sb.Append($"\n    {LevelReport.WallTypeChars[kv.Key]}  {kv.Key,2}  #{DebugPalette.Hex(DebugPalette.WallType(kv.Key))}  {kv.Value}");

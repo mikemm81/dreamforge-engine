@@ -31,6 +31,22 @@ Type 2 has the same header, at the end of the data.
 
 **Header-only entries (M).** Eight type 1 entries in `RES1` (427–432, 481, 583) end right after the 8-byte header and hold no pixels. A decoder that keeps reading takes the next entry's data. Checked: the engine's decoder and `tools/res_sprites.py` agree on all 972 type 1 entries in M's `RES0`, `RES1`, `RES2`, `RES7` and `RES8`, and both skip these eight.
 
+## The play screen and character screen (M) *(likely)*
+
+Found by looking at the pictures with palette 0, and measured from their own black areas.
+
+- **`RES2` entry 95 is the play screen.** It is 320 × 400 pixels, stored as 400 rows. It has:
+  - a black 256 × 256 viewport at (32, 4) for the 3D view
+  - four black 48 × 80 boxes, the size of a portrait, at (4, 312), (57, 301), (215, 300) and (268, 312)
+  - an arrow pad and command buttons
+- **The pixel shape agrees with the walls.** On a 4:3 display a 320 × 400 pixel is 5/3 as wide as it is tall, the same texel shape found on level 1's dartboard (see [levels.md](levels.md)). The title screen (`RES0` 11) is also 320 × 400.
+- **Not known (forks):**
+  - which party slot goes in which box (the engine fills them left to right)
+  - where the game writes names and hit points
+- **`RES2` entry 90 looks like the frame of the character screen.** It has a black 150 × 203 box at (4, 7) and stone text panels.
+  - The pieces that go in it are separate pictures in `RES2`: wooden mannequins with equipment slots (human, entry 12 on, and centaur), 80 pixels wide; a 4 × 3 grid of 12 slots; a pouch; stone panels.
+  - Where each piece sits on the screen is not in the data (a fork), so the engine keeps its own character sheet layout.
+
 ## Walls and tiles (`RES4`)
 
 | | Walls | Floor/ceiling tiles |
