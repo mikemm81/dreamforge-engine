@@ -30,6 +30,9 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 24. The game's play screen (`RES2` 95) around the 3D view, which is drawn in the screen's 256 × 256 viewport, with the party portraits in its four boxes. H toggles it. The character screen keeps the engine's layout, because where its pieces go isn't in the data.
 25. Moving items: on the character sheet, click an item, then an empty slot on any member's sheet (1–4 switch members), or Put to send it to the shared inventory. A shared item clicked goes into a backpack slot. While the sheet is open the mouse is free and walking stops. Checked by driving the same click handlers: each move lands in the right slot, taken, empty and full slots are refused, and the total item count never changes. Weight and carrying rules aren't known yet, so none apply.
 26. Portrait effects: the 48 × 80 effect sets in `RES0` play over a portrait, on the game screen, the party panel and the sheet. The transparent pixels of every frame match `res_sprites.py`. Nothing starts them yet; that waits on spells and status. O cycles through them on the selected character for testing.
+29. 16-view objects use 8 pictures *(inferred from data, not observed in game)*: view v draws picture v mod 8.
+    - Before this, the bar read 16 pictures from its first shape, so its views 8–15 were the chair's pictures.
+    - Checked by rendering from 16 points around the bar: all 16 views appear, and every one uses the bar's own pictures (`RES3` 1966–1973).
 27. Mouse and keyboard like the original:
     - **Mouse:** the game's own cursor is always visible, with no mouse lock. The 3D view is split into a 3 × 3 grid of zones laid out like the arrow pad, each showing its arrow cursor. Holding the left button moves or turns continuously and follows the cursor between zones; turn-around zones turn 180° per click; the middle zone uses, like E.
     - **Clicks:** the arrow pad works too. Portraits open the character sheet. The top-right button opens a menu: Load works; Save, Options and Quit are stubs.
@@ -47,9 +50,6 @@ Future milestones for the Unity engine in `Unity_DF_Alternative/`. Kept short; d
 
 ## Next
 
-- **16-view objects may be wrong.** The bar pieces (object types 0–2: base 20, 16 views) use `RES3` entries 1966–1981. The chair (type 79: base 28, 8 views) uses 1974–1981. So bar views 8–15 are chair pictures. *Stone Prophet*'s 16-view objects use 8 shapes, so M's may too (each view maybe used twice, or mirrored). Check how the bar looks from behind in the game before changing anything.
-  - **The bar's own 8 pictures (1966–1973)** show the block turning through half a turn in 22.5° steps. 0 is the narrow end-on slice, 4 the full-depth side, and 5–7 mirror 3–1. A counter block looks the same after 180°, so the data points to **view v using picture v mod 8** *(likely)*. Each picture used for two neighbouring views (v ÷ 2) would put the side picture where an end-on slice belongs, so it doesn't fit.
-  - **Not observed in the original.** Views 8–15 show only from behind (the side towards the wall). The bar blocks you, and the benches stand against the door wall: from inside the door their pieces show views 7, 0 and 1, plus one view 8 too far away to compare. So level 1 never shows the wrong pictures in normal play. A freestanding 16-view object, on another level, is needed to check.
 
 - **Kind 0 records ("decals").** 173 in M, all face 0, position 0, flags 0x10, with the high byte of 0x08 on a wall texture. Not wall pictures; meaning unknown.
 - **Overlay half.** Which half of the face an even overlay position is on is not settled (`WallOverlays.EvenPositionHalf`); check level 1's pictures in the game.

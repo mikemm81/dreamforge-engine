@@ -33,6 +33,10 @@ Wall set *s* is the block of entries from table entry *s* up to, but not includi
 - **Monsters, M and P:** 6 views. The walk block is 4 frames × 6 views, with views 2 and 4 empty (the back view, 3, is used instead). Attack and death frames follow.
 - **Monsters, S:** 8 views, all drawn. The walk block is usually 4 frames, then 8 more.
 - **Objects with 16 views** in S use 8 shapes.
+- **Objects with 16 views in M also have only 8 pictures** *(inferred from data, not observed in game)*: view v uses picture v mod 8.
+  - The bar's pictures turn through half a turn in 22.5° steps: 0 is end-on, 4 the full side, and 5–7 mirror 3–1.
+  - A counter block looks the same after 180°.
+  - Shapes 8–15 after a 16-view type's base belong to the next type: the bar's are the chair's.
 
 ## NPC types (`NPCS.DAT`)
 

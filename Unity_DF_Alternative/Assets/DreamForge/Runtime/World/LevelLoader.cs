@@ -637,6 +637,16 @@ namespace DreamForge.World
         /// Swaps a sprite's <see cref="Billboard"/> for <see cref="SpriteViews"/> when its type has more than one
         /// view (frame 0: entries first .. first + views - 1). See SpriteViews for the inferred facing rules.
         /// </summary>
+        /// <summary>
+        /// The picture (from the type's first shape) drawn for view <paramref name="v"/> of <paramref name="views"/>.
+        /// INFERRED from data, not observed in game: 16-view objects have only 8 pictures, and view v uses picture
+        /// v mod 8. The bar's 8 pictures (RES3 1966-1973) turn through half a turn in 22.5-degree steps (0 end-on,
+        /// 4 the full side, 5-7 mirroring 3-1), and a counter block looks the same after 180 degrees. Reading 16
+        /// pictures from the first shape took the next type's pictures instead (the bar showed the chair's from
+        /// behind). Other view counts use one picture per view.
+        /// </summary>
+        public static int PictureForView(int v, int views) => views == 16 ? v % 8 : v;
+
         void AddViews(GameObject go, int first, int views, int facing)
         {
             if (views < 2) return;
@@ -645,9 +655,10 @@ namespace DreamForge.World
             var scales = new Vector3[views];
             for (int v = 0; v < views; v++)
             {
-                if (!spriteCache.IsDrawn(first + v)) continue;
-                var size = spriteCache.Size(first + v);
-                mats[v] = spriteCache.Material(first + v);
+                int entry = first + PictureForView(v, views);
+                if (!spriteCache.IsDrawn(entry)) continue;
+                var size = spriteCache.Size(entry);
+                mats[v] = spriteCache.Material(entry);
                 scales[v] = new Vector3(size.x * texW, size.y * texH, 1f);
             }
             Destroy(go.GetComponent<Billboard>());
