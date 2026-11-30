@@ -188,6 +188,81 @@ namespace DreamForge.World
             var digits = new[] { kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key };
             for (int i = 0; i < digits.Length; i++)
                 if (digits[i].wasPressedThisFrame && !save.Party[i].IsEmpty) { selected = i; sheetVisible = true; }
+            FreeMouseWhileSheetOpen();
+        }
+
+        bool freedMouse;
+
+        /// <summary>The sheet takes the mouse (to move items); walking and looking stop until it closes.</summary>
+        void FreeMouseWhileSheetOpen()
+        {
+            var p = loader.Player;
+            if (p == null) return;
+            bool open = sheetVisible && selected >= 0;
+            if (open && !freedMouse)
+            {
+                freedMouse = true;
+                p.InputEnabled = false;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else if (!open && freedMouse)
+            {
+                freedMouse = false;
+                p.InputEnabled = true;
+                held = null;
+            }
+        }
+
+        // ---- moving items (click an item, then where it goes) ----
+
+        ItemPlace? held;
+        string moveMessage;
+
+        /// <summary>The item picked to move, if any.</summary>
+        public ItemPlace? Held => held;
+        public string MoveMessage => moveMessage;
+
+        /// <summary>A click on backpack slot <paramref name="slot"/> of party member <paramref name="character"/>:
+        /// picks its item (a second click on it lets go), or puts the picked item there if the slot is empty.</summary>
+        public void ClickBackpack(int character, int slot)
+        {
+            var c = save.Party[character];
+            if (c.Items[slot] >= 0)
+            {
+                bool same = held != null && !held.Value.IsShared && held.Value.Character == character && held.Value.Slot == slot;
+                held = same ? (ItemPlace?)null : new ItemPlace(character, slot);
+                moveMessage = held != null ? $"moving {ItemName(c.Items[slot])}: click an empty slot or Put" : null;
+                return;
+            }
+            if (held != null) MoveHeld(new ItemPlace(character, slot));
+        }
+
+        /// <summary>A click on shared inventory entry <paramref name="index"/> picks it; index -1 (the Put box)
+        /// puts the picked backpack item into the shared inventory.</summary>
+        public void ClickShared(int index)
+        {
+            var shared = loader.Inventory;
+            if (index >= 0 && index < shared.Items.Count)
+            {
+                held = ItemPlace.InShared(index);
+                moveMessage = $"moving {ItemName(shared.Items[index])} - pick a backpack slot";
+                return;
+            }
+            if (held != null && !held.Value.IsShared) MoveHeld(ItemPlace.InShared(-1));
+        }
+
+        void MoveHeld(ItemPlace to)
+        {
+            var from = held.Value;
+            int item = from.IsShared ? loader.Inventory.Items[from.Slot] : save.Party[from.Character].Items[from.Slot];
+            if (PartyItems.Move(save, loader.Inventory, from, to, out string error))
+            {
+                moveMessage = $"moved {ItemName(item)} to " + (to.IsShared ? "the shared inventory" : Title(save.Party[to.Character].Name));
+                Debug.Log($"[PARTY] {moveMessage} ({from} -> {to})");
+            }
+            else moveMessage = error;
+            held = null;
         }
 
         void OnGUI()
@@ -286,20 +361,56 @@ namespace DreamForge.World
                 Draw(new Rect(lx, ly, colW, sh), $"{Character.SlotNames[s]}: {n ?? "-"}", n != null ? pale : Color.gray, small); ly += sh;
             }
             // backpack: 12 slots, 6 x 2, each icon 16 x 32 pictures; the name of the one under the mouse below
-            float iw = Mathf.Floor(Mathf.Min((colW - 5 * 4) / 6, (h - (ry - y) - 2 * sh - 8) / 4)), ih = iw * 2;
+            // then one row of the shared inventory, the same size, and a Put box
+            float iw = Mathf.Floor(Mathf.Min((colW - 5 * 4) / 6, (h - (ry - y) - 3 * sh - 16) / 6)), ih = iw * 2;
             string hover = null;
+            var ev = Event.current;
+            bool click = ev.type == EventType.MouseDown && ev.button == 0;
+            var heldColour = new Color(0.75f, 0.6f, 0.2f, 0.95f);
             for (int s = 0; s < Character.BackpackSlots; s++)
             {
                 var cell = new Rect(rx + (s % 6) * (iw + 4), ry + (s / 6) * (ih + 4), iw, ih);
-                Box(cell, new Color(0.18f, 0.15f, 0.1f, 0.9f));
-                if (c.Items[s] < 0) continue;
-                var icon = ItemIcon(c.Items[s]);
-                if (icon != null) GUI.DrawTexture(cell, icon);
-                if (cell.Contains(Event.current.mousePosition)) hover = ItemName(c.Items[s]);
+                bool isHeld = held != null && !held.Value.IsShared && held.Value.Character == selected && held.Value.Slot == s;
+                Box(cell, isHeld ? heldColour : new Color(0.18f, 0.15f, 0.1f, 0.9f));
+                bool inside = cell.Contains(ev.mousePosition);
+                if (c.Items[s] >= 0)
+                {
+                    var icon = ItemIcon(c.Items[s]);
+                    if (icon != null) GUI.DrawTexture(cell, icon);
+                    if (inside) hover = ItemName(c.Items[s]);
+                }
+                if (click && inside) { ClickBackpack(selected, s); ev.Use(); }
             }
             ry += 2 * (ih + 4);
+            var shared = loader.Inventory;
+            const int fit = 5;
+            int count = shared?.Items.Count ?? 0, shown = Mathf.Min(fit, count);
+            Draw(new Rect(rx, ry, colW, sh), $"Shared inventory ({count})" + (count > fit ? $", first {fit} shown" : ""), gold, small);
+            ry += sh;
+            for (int k = 0; k <= fit; k++)
+            {
+                var cell = new Rect(rx + k * (iw + 4), ry, iw, ih);
+                bool inside = cell.Contains(ev.mousePosition);
+                if (k == fit)
+                {
+                    Box(cell, new Color(0.3f, 0.24f, 0.12f, 0.9f));
+                    Draw(new Rect(cell.x, cell.y + ih / 2 - sh / 2, iw + 20, sh), "Put", pale, small);
+                    if (inside) hover = "put the picked backpack item in the shared inventory";
+                    if (click && inside) { ClickShared(-1); ev.Use(); }
+                    continue;
+                }
+                bool isHeld = held != null && held.Value.IsShared && held.Value.Slot == k;
+                Box(cell, isHeld ? heldColour : new Color(0.12f, 0.12f, 0.14f, 0.9f));
+                if (k >= shown) continue;
+                var icon = ItemIcon(shared.Items[k]);
+                if (icon != null) GUI.DrawTexture(cell, icon);
+                if (inside) hover = ItemName(shared.Items[k]);
+                if (click && inside) { ClickShared(k); ev.Use(); }
+            }
+            ry += ih + 4;
             int carried = c.Items.Take(Character.BackpackSlots).Count(i => i >= 0);
-            Draw(new Rect(rx, ry, colW, sh), hover ?? (carried == 0 ? "(empty)" : $"{carried} item(s) - point at one for its name"), hover != null ? pale : Color.gray, small);
+            Draw(new Rect(rx, ry, colW + 12, sh), hover ?? moveMessage ?? (carried == 0 ? "(empty)" : "click an item, then an empty slot; 1-4 switch"),
+                 hover != null ? pale : moveMessage != null ? gold : Color.gray, small);
             var hint = new GUIStyle(small) { alignment = TextAnchor.UpperRight };
             Draw(new Rect(x, y + 8, w - 12, sh), "1-4 character   C close", Color.gray, hint);
         }
