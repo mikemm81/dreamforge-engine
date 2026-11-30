@@ -232,7 +232,7 @@ namespace DreamForge.World
             {
                 bool same = held != null && !held.Value.IsShared && held.Value.Character == character && held.Value.Slot == slot;
                 held = same ? (ItemPlace?)null : new ItemPlace(character, slot);
-                moveMessage = held != null ? $"moving {ItemName(c.Items[slot])}: click an empty slot or Put" : null;
+                moveMessage = held != null ? $"moving {ItemName(c.Items[slot])} - pick a slot or Put" : null;
                 return;
             }
             if (held != null) MoveHeld(new ItemPlace(character, slot));
