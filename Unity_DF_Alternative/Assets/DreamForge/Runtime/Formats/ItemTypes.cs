@@ -16,6 +16,9 @@ namespace DreamForge.Formats
         public int ArmourClass;
         /// <summary>+0x37: magic plus (documented).</summary>
         public int MagicPlus;
+        /// <summary>+0x30, u8: weight (documented as likely). Unit not known: it looks like half-pounds (long sword 8,
+        /// chain mail 80, shield 20, against the published 4, 40 and 10 lb). INFERRED.</summary>
+        public int Weight;
     }
 
     public sealed class ItemTypes
@@ -61,6 +64,7 @@ namespace DreamForge.Formats
                     Kind = b[o + 0x2F],
                     ArmourClass = (sbyte)b[o + 0x34],
                     MagicPlus = b[o + 0x37],
+                    Weight = b[o + 0x30],
                 };
             }
             return new ItemTypes(t);

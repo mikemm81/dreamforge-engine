@@ -86,7 +86,10 @@ Wall set *s* is the block of entries from table entry *s* up to, but not includi
 - **Unclear (fork):** the cloaks of protection hold −1 with a plus of 1 or 2, and the ring of protection −1 with 0, so how a cloak's or ring's plus counts is not known. The engine applies the plus to armour and shields only.
 - The engine also uses the published dexterity adjustment, which is not from the game data.
 
-The inventory icon is a `RES1` entry, a 16 × 32 picture *(likely)*. 13 of 14 items checked show what their names say: swords (Twinkle glowing blue), armour, helms, shield, bow, potion, the Guenhwyvar figurine. The mage spell book has icon 0, a sack, so that one is unsure.
+The inventory icon is a `RES1` entry, a 16 × 32 picture *(likely)*. 13 of 14 items checked show what their names say: swords (Twinkle glowing blue), armour, helms, shield, bow, potion, the Guenhwyvar figurine.
+- **The mage spell book (item 52)** has icon 0, a sack. The original shows it as `RES2` 11, a gold book *(observed)*.
+- **Picture on the character's figure:** `RES1` entry *icon* + 360 (see [images.md](images.md#the-character-screen-m-observed)). Armour has two pictures, *icon* + 360 and the next entry, for tall and short figures *(inferred)*.
+- **Weight (+0x30):** the unit looks like half-pounds: long sword 8, chain mail 80, shield 20, against the published 4, 40 and 10 lb *(inferred)*.
 
 Kind 12 is a key *(likely)*: all 18 kind-12 items in M are named "… KEY", and every lock's key item is one of them.
 

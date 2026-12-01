@@ -8,6 +8,7 @@ Python 3, standard library only. Run them with `python3 -I`. They read your own 
 |---|---|
 | `iso_extract.py IMAGE OUT [--list]` | Extract an ISO 9660 image, such as the GOG disc images |
 | `res_sprites.py RES OUT --colors COLORS [--palette N]` | 2D pictures to indexed PNG |
+| `res_fonts.py RES [--out DIR --colors COLORS] [--hash]` | Fonts (type 2): glyph sheets and width tables; `--hash` for cross-checking the engine |
 | `res_textures.py RES4 OUT --colors COLORS [--palette N]` | Walls and floor/ceiling tiles to PNG |
 | `res_shapes.py RES OUT --colors COLORS [--palette N] [--canvas-h 128] [--crop]` | Column shapes to RGBA PNG (`--canvas-h 128` for *Strahd*) |
 | `res3_groups.py SHAPES OUT --gamedir DIR [--names CSV]` | Sort exported shapes by type, frame and view |

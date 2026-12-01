@@ -45,7 +45,18 @@ namespace DreamForge.World
         public bool SheetVisible { get => sheetVisible; set => sheetVisible = value; }
         public Texture2D Portrait(int slot) => slot >= 0 && slot < portraits.Length ? portraits[slot] : null;
 
-        void Awake() => loader = GetComponent<LevelLoader>();
+        CharacterScreen screen;
+
+        void Awake()
+        {
+            loader = GetComponent<LevelLoader>();
+            // The game's own character screen draws instead of the sheet below when its art loads (V switches).
+            screen = GetComponent<CharacterScreen>();
+            if (screen == null) screen = gameObject.AddComponent<CharacterScreen>();
+        }
+
+        /// <summary>Whether the game's character screen is drawn instead of the engine's sheet.</summary>
+        bool GameScreen => screen != null && screen.Showing;
 
         /// <summary>LevelLoader calls <see cref="Load"/> in its Awake, before the first level, so the save can
         /// choose where to start. Loads here only if that didn't happen.</summary>
@@ -306,7 +317,7 @@ namespace DreamForge.World
             var frame = GetComponent<GameFrame>();
             bool framed = frame != null && frame.Showing;   // the frame shows the portraits itself
             if (panelVisible && !framed && !(sheetVisible && selected >= 0)) DrawPanel();   // the sheet covers the panel
-            if (sheetVisible && selected >= 0) DrawSheet(save.Party[selected]);
+            if (sheetVisible && selected >= 0 && !GameScreen) DrawSheet(save.Party[selected]);
         }
 
         void Draw(Rect r, string s, Color c, GUIStyle st)
@@ -468,7 +479,7 @@ namespace DreamForge.World
             Draw(new Rect(rx, ry, colW + 12, sh), hover ?? moveMessage ?? (carried == 0 ? "(empty)" : "click an item, then an empty slot; 1-4 switch"),
                  hover != null ? pale : moveMessage != null ? gold : Color.gray, small);
             var hint = new GUIStyle(small) { alignment = TextAnchor.UpperRight };
-            Draw(new Rect(x, y + 8, w - 12, sh), "1-4 character   C close", Color.gray, hint);
+            Draw(new Rect(x, y + 8, w - 12, sh), "1-4 character   V game screen   C close", Color.gray, hint);
         }
 
         void OnDestroy()

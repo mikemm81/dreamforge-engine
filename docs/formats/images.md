@@ -29,6 +29,71 @@ Each sprite is `height × width` bytes, left to right and top to bottom. A large
 
 Type 2 has the same header, at the end of the data.
 
+## Fonts (type 2)
+
+In M the type 2 entries are `RES0` 0–10, and all are fonts. Checked on all 11; `tools/res_fonts.py` and the engine decode them identically.
+- **Header length 136:** a 128-byte table, then the 8-byte sprite header above (128 sprites, height 11–15, width 8 or 16, transparent `0xFE`, LZSS).
+- **The table holds each character code's width:** how far the pen moves after it. Space is 3, `A` is 4 in fonts 0 and 1.
+- **Glyph *c* is sprite *c*.** The pixel stream is the same as type 1.
+- **On the character screen *(observed)*:** font 0 (white, 8 × 12) writes every text, with each character starting where the previous one's width ends. Font 1 (black) writes the number on the armour class shield.
+
+## The character screen (M) *(observed)*
+
+How it was observed: black-box. I ran the original in DOSBox with the quick-start save, clicked a portrait and took Ctrl+F5 screenshots of both views. Those are 640 × 400, each game pixel doubled across. Then I matched the decoded pictures and text against them pixel by pixel. The engine's version of both views matches those screenshots at every pixel (colour rounding ±1 aside).
+
+- **Layout:**
+  - The screen is 320 × 400, in four 80-pixel columns. Party slot *n* is column *n*.
+  - An empty slot shows `RES2` 2 (a spider web, 80 × 400).
+  - In the quick-start save the party is in slots 1 and 2, so webs fill columns 0 and 3.
+- **Every column** draws `RES2` 0 (80 × 400, the statistics background). The paperdoll view draws only its first 114 rows. On top go:
+
+  | What | Where (column-local) |
+  |---|---|
+  | name, font 0, centred: x = (80 − width) ÷ 2 | y 2 |
+  | portrait (48 × 80) | (3, 16) |
+  | hit point bar, colour 67, 4 wide, full = 80 tall | x 51, rows 16–95 |
+  | `RES2` 6, gold shield; armour class in font 1 at (61, 22) | (56, 16) |
+  | `RES2` 7 frame 0, a clock (5 frames, white to red) | (68, 16) |
+  | switch box: `RES2` 5 in the paperdoll view; in the statistics view it is part of `RES2` 0 | (56, 67), 24 × 29 |
+
+  Clicking the switch box flips that column between the two views. A right click closes the screen. Esc and clicking a portrait don't.
+- **Paperdoll view:**
+  - **The mannequin** (`RES2` 12–19, 80 × 182) is at (0, 114). The backpack grid (`RES2` 10, 80 × 104) is at (0, 296): 4 × 3 cells 18 × 34 apart, the item icon at (5, 1) in its cell.
+  - **The mage spell book (item 52, icon 0)** shows as `RES2` 11, a gold book 24 × 35, over its whole cell.
+  - **Worn pictures are `RES1` entry *icon* + 360, drawn at the mannequin's top left.** Seen for armour 560 and 550, helms 532 and 528, a long sword (400) and a mace (397), all matching pixel for pixel.
+    - The left hand's picture (shield 391) is mirrored: pixel x lands on 78 − x.
+    - The mannequin is drawn first, then the armour; the shield goes over the armour. The helm and the right hand's weapon overlap nothing else, so their order is not known.
+    - *Inferred:* the +360 rule holds across the data. The 17 helm icons 163–179 line up with the 17 helm pictures 523–539, and ring icons 67–72 fall on the empty stubs 427–432 (rings aren't drawn).
+- **Statistics view:**
+  - **Font 0 throughout.** Class names are joined by `/`. Both value columns use two digits (`09`), and `18/39` for exceptional strength.
+
+  | Line | y | x |
+  |---|---|---|
+  | classes; `LEVEL` + two spaces + levels joined by `/`; alignment; race and sex | 123, 136, 149, 162 | centred |
+  | abilities (labels T 50–55) | 184 + 12 *i* | label 12; values right-aligned to 44 and 67 |
+  | `A.C. n` | 260 | centred |
+  | `H.P. cur/max` | 274 | centred, but one pixel right: x = (81 − width) ÷ 2 (both characters) |
+  | `TOTAL XP`, `XP TO NEXT LEVEL` | 294, 347 | centred |
+  | one row per class, 11 apart, centred on 320 (total) and 373 (to next); two classes: 314/325, 367/378 | | class name right-aligned to 34, number to 67 |
+
+  The "to next level" values (14,498, 2,498 and 19,996) are the published AD&D 2nd edition experience tables. Those tables are not in the data.
+- **Inferred, not observed:**
+  - **Which mannequin each race and sex uses:**
+    - 12: a man with a black panther, for drow (Drizzt and Guenhwyvar)
+    - 13: a centaur, 80 × 286, which includes its own grid
+    - 14: a kenku
+    - 15 and 16: a tall man and woman
+    - 17 and 18: a short man and woman, for halflings, gnomes and dwarves (19 is a copy of 18)
+
+    The armour of the two quick-start characters hides whether they wear 15 or 16.
+  - **Armour comes in pairs of pictures, a tall one and a short one.** The second of each pair starts 19 rows lower, and the short mannequins' heads are 19 rows lower and their fists 18. The engine uses the second picture on short mannequins and lowers helms by 19 rows and weapons by 18.
+  - **The hit point bar shrinks from the top.**
+  - **The left ability column is current, the right is the maximum.** They are equal in every screenshot.
+- **Not known (forks):**
+  - **Which clock picture a weight gives.** Both quick-start characters show frame 0, carrying 34 and 69 weight units (`OBJECTS.DAT` +0x30).
+  - **Where cloaks, quivers and gauntlets go on the figure.** The engine doesn't draw them.
+  - **The game's rules for equipping.** The engine's are its own: hands take anything; the figure takes armour (kind 4) or a helm (kind 3).
+
 **Header-only entries (M).** Eight type 1 entries in `RES1` (427–432, 481, 583) end right after the 8-byte header and hold no pixels. A decoder that keeps reading takes the next entry's data. Checked: the engine's decoder and `tools/res_sprites.py` agree on all 972 type 1 entries in M's `RES0`, `RES1`, `RES2`, `RES7` and `RES8`, and both skip these eight.
 
 ## The play screen and character screen (M) *(likely)*
@@ -86,9 +151,7 @@ Found by looking at the pictures with palette 0, and measured from their own bla
   - **Movement speed (rough):** strafing about 2.3 cells in 1.5 s, roughly 1.5 cells (5 m) a second. Measured by matching the view against our renders from known spots. Not applied yet (ours walks at 4 m/s).
   - **Outside the inn at night (level 0), a drow fighter attacks at once.** The party could not move toward the buckets of water two cells south of the door. The view was dark red there (meaning unknown), and a green splat with the damage number showed on the portrait that was hit.
   - **Pickup in the original is still not observed.** No item could be reached. The engine's hand-cursor pickup is unconfirmed against the original.
-- **`RES2` entry 90 looks like the frame of the character screen.** It has a black 150 × 203 box at (4, 7) and stone text panels.
-  - The pieces that go in it are separate pictures in `RES2`: wooden mannequins with equipment slots (human, entry 12 on, and centaur), 80 pixels wide; a 4 × 3 grid of 12 slots; a pouch; stone panels.
-  - Where each piece sits on the screen is not in the data (a fork), so the engine keeps its own character sheet layout.
+- **`RES2` entry 90 is *not* the character screen.** It has a black 150 × 203 box at (4, 7) and stone text panels. The real character screen is built from 80-pixel columns: see "The character screen" above.
 
 ## Walls and tiles (`RES4`)
 
