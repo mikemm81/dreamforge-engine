@@ -76,10 +76,33 @@ namespace DreamForge.World
                  "(docs/hd-textures.md). Takes effect when Play starts.")]
         [SerializeField] bool hdOverrides = true;
 
+        [Tooltip("Also use HD files for the game's fonts (RES0 0-10). Off by default: fonts are small pixel art that " +
+                 "upscalers make worse, so text is drawn from the original glyphs.")]
+        [SerializeField] bool hdFonts = false;
+
         string hdFolder;
+        HdArt hdArt;
 
         /// <summary>The HD folder (data-path.txt "game.hd", or the game folder + "_hd"), or null.</summary>
-        public string HdFolder => hdFolder;
+        public string HdFolder => hdFolder ?? DataPaths.HdFolder(game, localFolderOverride);
+
+        /// <summary>HD overrides of the 2D art (RES0, RES1, RES2, ...): screens, portraits, icons, cursors.</summary>
+        public HdArt HdArt
+        {
+            get
+            {
+                if (hdArt == null) hdArt = new HdArt(hdOverrides ? HdFolder : null) { OverrideFonts = hdFonts };
+                return hdArt;
+            }
+        }
+
+        /// <summary>
+        /// Writes EVERY picture of RES0, RES1, RES2, RES7 and RES8 (the 2D art; RES3 and RES4 have their own
+        /// export) as PNGs with transparency to "HD folder\originals\&lt;RES&gt;\", named like the override files,
+        /// with a manifest per RES saying what each is. Fonts are exported but flagged. Returns a summary.
+        /// </summary>
+        [ContextMenu("Export ALL remaining art for HD (RES0, RES1, RES2, RES7, RES8)")]
+        public string ExportAllUiArt() => HdArtExport.Run(this);
         /// <summary>RES4 entries drawn from HD override files so far this session.</summary>
         public IReadOnlyCollection<int> HdOverridden => textureCache != null ? (IReadOnlyCollection<int>)textureCache.Overridden : Array.Empty<int>();
 

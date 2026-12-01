@@ -85,7 +85,7 @@ namespace DreamForge.World
                 SavePath = savePath;
                 for (int i = 0; i < portraits.Length; i++)
                 {
-                    if (portraits[i] != null) Destroy(portraits[i]);
+                    if (portraits[i] != null && !HdArt.IsOverride(portraits[i])) Destroy(portraits[i]);
                     portraits[i] = save.Party[i].IsEmpty ? null : MakePortrait(save.Party[i]);
                 }
                 if (selected < 0 || selected >= SaveGame.PartySize || save.Party[selected].IsEmpty)
@@ -164,9 +164,13 @@ namespace DreamForge.World
             return tex;
         }
 
+        /// <summary>RES1 entry <paramref name="entry"/> as a texture: the HD override (HD folder\RES1\&lt;entry&gt;.png)
+        /// when there is one, otherwise the decoded original. Callers draw it into a rectangle of the original's size.</summary>
         Texture2D MakePicture(int entry, string what)
         {
             if (res1 == null || palette == null || entry < 0 || entry >= res1.Entries.Count) return null;
+            var hd = loader.HdArt.Texture("RES1", entry, -1, 1);
+            if (hd != null) return hd;
             try
             {
                 var sheet = SpriteSheet.Decode(res1.ReadEntry(res1.Entries[entry]));
@@ -484,8 +488,8 @@ namespace DreamForge.World
 
         void OnDestroy()
         {
-            foreach (var t in portraits) if (t != null) Destroy(t);
-            foreach (var t in icons.Values) if (t != null) Destroy(t);
+            foreach (var t in portraits) if (t != null && !HdArt.IsOverride(t)) Destroy(t);
+            foreach (var t in icons.Values) if (t != null && !HdArt.IsOverride(t)) Destroy(t);
         }
     }
 }

@@ -39,6 +39,9 @@ namespace DreamForge.World
         [SerializeField] bool useGameArt = true;
         [Tooltip("Refuse equips the character's classes may not use (the manual's and AD&D's rules). Off = like the original, which was seen to let a cleric hold a long sword.")]
         [SerializeField] bool enforceClassRules = true;
+        [Tooltip("With HD override files for this screen's art (docs/hd-textures.md), the screen is composed at this many " +
+                 "times 320 x 400; pictures without a file are drawn as blocks of their original pixels.")]
+        [SerializeField, Range(1, 8)] int hdScale = 4;
 
         public const int Width = 320, Height = 400, ColumnWidth = 80, Palette0 = 0;
 
@@ -118,6 +121,8 @@ namespace DreamForge.World
                 palette = ColorsFile.Open(pc).Get(Palette0);
                 textFont = GameFont.Decode(res0.ReadEntry(res0.Entries[TextFontEntry]));
                 numberFont = GameFont.Decode(res0.ReadEntry(res0.Entries[NumberFontEntry]));
+                textFont.Res = numberFont.Res = "RES0";
+                textFont.Entry = TextFontEntry; numberFont.Entry = NumberFontEntry;
                 LoadError = null;
                 dirty = true;
                 return true;
@@ -140,8 +145,8 @@ namespace DreamForge.World
             return s;
         }
 
-        Picture Res2(int entry, int index = 0) => Picture.Of(Sheet(res2, 2, entry), index);
-        Picture Res1(int entry, int index = 0) => Picture.Of(Sheet(res1, 1, entry), index);
+        Picture Res2(int entry, int index = 0) => Picture.Of(Sheet(res2, 2, entry), index, "RES2", entry);
+        Picture Res1(int entry, int index = 0) => Picture.Of(Sheet(res1, 1, entry), index, "RES1", entry);
 
         // ---- what to draw for a character ----
 
@@ -484,11 +489,7 @@ namespace DreamForge.World
             if (dirty || texture == null)
             {
                 Compose();
-                if (texture == null)
-                    texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false)
-                    { name = "character screen", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
-                texture.SetPixelData(canvas.ToRgba(palette, true), 0);
-                texture.Apply(false, false);
+                UpdateTexture();
                 dirty = false;
             }
             var r = GameFrame.ScreenRect();
@@ -520,6 +521,44 @@ namespace DreamForge.World
             var tr = new Rect(r.x, r.yMax - tip.fontSize * 2 - 4, r.width, tip.fontSize * 2);
             GUI.Label(new Rect(tr.x + 1, tr.y + 1, tr.width, tr.height), s, tipShadow);
             GUI.Label(tr, s, tip);
+        }
+
+        HdComposer hdComposer;
+
+        /// <summary>Whether any of this screen's art has an HD override file (RES0 cursors/effects aside, fonts only when allowed).</summary>
+        public bool UsesHd => loader.HdArt.HasAny("RES1") || loader.HdArt.HasAny("RES2") || loader.HdArt.HasAny("RES0");
+
+        /// <summary>The composed screen into <see cref="texture"/>: the indexed original, or with HD overrides
+        /// composed again at <see cref="hdScale"/> times the size.</summary>
+        void UpdateTexture()
+        {
+            bool hd = UsesHd;
+            int s = hd ? hdScale : 1;
+            if (texture != null && texture.width != Width * s) { Destroy(texture); texture = null; }
+            if (texture == null)
+                texture = new Texture2D(Width * s, Height * s, TextureFormat.RGBA32, false)
+                { name = "character screen", filterMode = hd ? FilterMode.Bilinear : FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            if (!hd) { texture.SetPixelData(canvas.ToRgba(palette, true), 0); texture.Apply(false, false); return; }
+            if (hdComposer == null || hdComposer.Scale != s) hdComposer = new HdComposer(Width, Height, s);
+            hdComposer.Compose(canvas, palette, loader.HdArt);
+            texture.SetPixels32(hdComposer.BottomUp());
+            texture.Apply(false, false);
+        }
+
+        /// <summary>Writes the screen as composed with HD overrides (at the HD scale) as a PNG; returns how many
+        /// pictures came from override files.</summary>
+        public int SaveHdPng(string path)
+        {
+            Compose();
+            var c = new HdComposer(Width, Height, hdScale);
+            c.Compose(canvas, palette, loader.HdArt);
+            var t = new Texture2D(Width * hdScale, Height * hdScale, TextureFormat.RGBA32, false);
+            t.SetPixels32(c.BottomUp());
+            t.Apply(false, false);
+            System.IO.File.WriteAllBytes(path, t.EncodeToPNG());
+            Destroy(t);
+            dirty = true;
+            return c.OverridesDrawn;
         }
 
         /// <summary>Writes the composed screen as a PNG (320 x 400) for comparing with screenshots of the original.</summary>

@@ -71,6 +71,7 @@ namespace DreamForge.World
                 string resPath = DataPaths.Resolve(loader.Game, "RES2", loader.DataFolderOverride, out string e1);
                 string colorsPath = DataPaths.Resolve(loader.Game, "COLORS", loader.DataFolderOverride, out string e2);
                 if (resPath == null || colorsPath == null) { LoadError = e1 ?? e2; Debug.LogWarning($"[FRAME] {LoadError}"); return false; }
+                if (LoadHd()) { LoadError = null; return true; }
                 var res = ResFile.Open(resPath);
                 var sheet = SpriteSheet.Decode(res.ReadEntry(res.Entries[ScreenEntry]));
                 if (frameColourShift != 0)
@@ -99,6 +100,33 @@ namespace DreamForge.World
                 Debug.LogWarning($"[FRAME] {LoadError}");
                 return false;
             }
+        }
+
+        /// <summary>
+        /// The HD override of the play screen (HD folder\RES2\95.png, docs/hd-textures.md), if there is one: drawn
+        /// over the same 320 x 400 area. It is used as it is (export it with the colour shift, as the export does);
+        /// the viewport's share of it is made see-through so the 3D view shows.
+        /// </summary>
+        bool LoadHd()
+        {
+            var img = loader.HdArt.Get("RES2", ScreenEntry, -1, 1);
+            if (img == null) return false;
+            int w = img.Width, h = img.Height;
+            var px = new Color32[w * h];   // bottom row first, for the texture
+            for (int y = 0; y < h; y++) Array.Copy(img.Pixels, y * w, px, (h - 1 - y) * w, w);
+            int x0 = Mathf.RoundToInt(Viewport.xMin * (float)w / Width), x1 = Mathf.RoundToInt(Viewport.xMax * (float)w / Width);
+            int y0 = Mathf.RoundToInt(Viewport.yMin * (float)h / Height), y1 = Mathf.RoundToInt(Viewport.yMax * (float)h / Height);
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++) px[(h - 1 - y) * w + x].a = 0;
+            frame = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                name = $"RES2 entry {ScreenEntry} (play screen, HD)", filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave,
+            };
+            frame.SetPixels32(px);
+            frame.Apply(false, false);
+            Debug.Log($"[FRAME] play screen from the HD folder ({w} x {h})");
+            return true;
         }
 
         /// <summary>Where the 320 x 400 screen sits on the display: the largest 4:3 box, centred (GUI coordinates).</summary>

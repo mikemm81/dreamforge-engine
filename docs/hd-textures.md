@@ -1,6 +1,6 @@
 # HD texture overrides
 
-The engine can draw your own upscaled wall, floor and ceiling textures, and sprites (NPCs, furniture and objects, items), in place of the originals. This is for personal use. **The HD folder holds game art: it lives outside this repository and must never be committed.**
+The engine can draw your own upscaled art in place of the originals: wall, floor and ceiling textures, sprites (NPCs, furniture and objects, items), and the 2D art of the screens (portraits, item icons, the paperdoll, the character and play screens, cursors). This is for personal use. **The HD folder holds game art: it lives outside this repository and must never be committed.**
 
 ## Where the folder is
 
@@ -52,13 +52,71 @@ Level 1 draws 95 sprite pictures, among them:
 | 1966–1981 | the bar pieces (16 views) |
 | 2577–2592 | object types 181 and 182 (8 views each) |
 
+## Screens, portraits, icons and cursors (`RES0`, `RES1`, `RES2`)
+
+Everything the interface draws from game art can be overridden the same way, one picture per file:
+
+```
+<HD folder>\
+  RES0\   cursors, portrait effects (fonts only if switched on, see below)
+  RES1\   item icons, pictures worn on the paperdoll, portraits
+  RES2\   character screen parts, mannequins, play screen
+```
+
+**Names:**
+- **An entry that holds one picture:** `<entry>.png`, e.g. `RES1\40.png` (the long sword's icon) or `RES2\95.png` (the play screen).
+- **An entry that holds several pictures:** `<entry>_<frame>.png`, counting from 0. This covers the cursors (`RES0\58_0.png` is the pointer, `58_11.png` the hand), the clock (`RES2\7_0.png` … `7_4.png`), the portrait effects (`RES0\54_0.png` …) and font glyphs.
+
+The export's manifests use the same names.
+
+**What uses what:**
+
+| Where | Pictures |
+|---|---|
+| Character screen | `RES2` 0 (statistics column and top of the paperdoll view), 2 (empty slot, spider web), 5 (switch box), 6 (AC shield), 7 (clock), 10 (backpack grid), 11 (spell book), 12–18 (mannequins); `RES1` portraits, item icons and worn pictures |
+| Paperdoll | worn picture = `RES1` *icon* + 360. Armour, cloaks and robes have a second picture (*icon* + 361) for short figures |
+| Play screen | `RES2` 95 (frame, buttons, arrow pad); portraits from `RES1` |
+| Portraits | `RES1` 720–767 (men), 768–802 (women) |
+| Cursors | `RES0` 58, frames 0–11 |
+| Portrait effects | `RES0` 54–57, 77–81 |
+
+**How overrides are drawn:**
+- **Any size works.** Each picture keeps its original place and size on screen, and its click area comes from the original. The HD file only adds detail.
+- **Partial sets work.** Only pictures that have a file change.
+- **Keep the transparency** for icons, worn pictures, mannequin parts and cursors.
+- **The character screen** is composed at 4 × 320 × 400 once any of its art has an override (**CharacterScreen → Hd Scale**). Pictures without a file are drawn as blocks of their original pixels, so they look exactly as before.
+- **The play screen** (`RES2\95.png`) is used as it is. Its 256 × 256 viewport area is cut out so the 3D view shows through. The export writes it with the purple frame colours the original shows (colours 104–127 shifted by 48); start from that.
+- **New files are picked up when Play starts.**
+
+### Fonts are not overridden by default
+
+`RES0` 0–10 are the game's fonts, 8 to 12 pixels high. An upscaler that invents detail makes them look worse, so **the engine always draws text from the original glyphs**:
+- The export still writes them, one file per glyph (`RES0\0_65.png` is "A" of font 0). The manifest flags each one as `FONT … FLAGGED`.
+- Files for them in `RES0\` are ignored unless you switch on **LevelWalk → HD textures → Hd Fonts**.
+
+### Exporting all of it
+
+In Play mode, right-click **LevelLoader** and choose **Export ALL remaining art for HD (RES0, RES1, RES2, RES7, RES8)**. Every picture goes to `originals\<RES>\` as PNG with transparency, in palette 0, the one the engine draws them with. Each folder gets a `manifest.txt` listing, for each file: size, transparency, whether the engine draws it, and what it is (item names, portrait numbers, cursor names, character-screen parts). Blank pictures (empty font cells, empty frames) are skipped.
+
+*Menzoberranzan*:
+
+| File | Entries | Pictures | Size | Notes |
+|---|---|---|---|---|
+| `RES0` | 109 | 1,231 | 1.1 MB | 896 of them are font glyphs (flagged); 560 blank pictures skipped |
+| `RES1` | 629 | 629 | 1.1 MB | 8 entries are header-only and have no picture |
+| `RES2` | 207 | 415 | 0.8 MB | 24 blank pictures skipped |
+| `RES7` | 3 | 10 | 20 KB | not drawn by the engine yet |
+| `RES8` | 27 | 27 | 60 KB | not drawn by the engine yet |
+
+`RES3` and `RES4` have their own export (below).
+
 ## Exporting everything at once
 
 In Play mode, right-click **LevelLoader** and choose **Export ALL HD originals (every level)**. It loads every level in turn and writes every wall, tile and overlay texture, and every sprite picture any level draws, to `originals\RES4\` and `originals\RES3\`, once each, with transparency kept.
 
 Two manifests say where each file is used, starting with the list of levels:
-- `originals\RES4ll textures.txt`
-- `originals\RES3ll sprites.txt`
+- `originals\RES4\all textures.txt`
+- `originals\RES3\all sprites.txt`
 
 For *Menzoberranzan* that is 35 levels: 609 textures (8.4 MB, 259 of them with transparency) and 929 sprite pictures (5.3 MB). Afterwards the level state is reset and level 1 is loaded.
 
@@ -83,5 +141,10 @@ Level 1 (the inn, wall set 0) uses 15 entries:
 
 ## Notes
 
-- **Overridden so far:** walls, floor and ceiling, and wall overlays (`RES4`), and sprites (`RES3`). Portraits, item icons and the play screen are not overridden yet.
+- **Overridden:**
+  - walls, floor and ceiling, and wall overlays (`RES4`)
+  - sprites (`RES3`)
+  - all 2D art the interface draws (`RES0`, `RES1`, `RES2`), except fonts unless switched on
+- **Not overridable yet:** `RES7` and `RES8` are exported but not drawn by the engine yet. The engine's own sheet (V) and its text labels use Unity's font, not game art.
+- **Checked:** with a blue-tinted 4× `RES2\6.png` (the AC shield), the character screen differed from the original only inside the two shields: 6,192 pixels at 4×, none elsewhere. The digits on the shield stayed the original font. With a recoloured `RES0\58_0.png`, cursor 0 came from the file and the other cursors stayed original.
 - **The face check will fail for overridden faces.** It compares rendered walls with the decoded originals (`[CHECK]` at the start of Play).

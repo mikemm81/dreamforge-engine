@@ -76,6 +76,7 @@ namespace DreamForge.World
         PartyPanel party;
         GameFrame frame;
         Texture2D[] cursors;
+        Vector2Int cursorSize;
         Zone held = Zone.None;
         bool menuOpen;
         string menuMessage;
@@ -102,7 +103,12 @@ namespace DreamForge.World
             frame = GetComponent<GameFrame>();
         }
 
-        void Start() => cursors = GetComponent<PortraitEffects>()?.Frames(CursorEntry);
+        void Start()
+        {
+            var fx = GetComponent<PortraitEffects>();
+            cursors = fx?.Frames(CursorEntry);
+            if (fx != null) cursorSize = fx.OriginalSize(CursorEntry);
+        }
 
         // ---- geometry (GUI coordinates: pixels, origin top left) ----
 
@@ -392,7 +398,9 @@ namespace DreamForge.World
             var t = cursors[k];
             // one cursor pixel = one play screen pixel; the pointer clicks at its top left, arrows at their centre
             var s = GameFrame.ScreenRect();
-            float w = t.width * s.width / GameFrame.Width, h = t.height * s.height / GameFrame.Height;
+            // sized from the original picture, so an HD cursor keeps the same size on screen
+            int cw = cursorSize.x > 0 ? cursorSize.x : t.width, ch = cursorSize.y > 0 ? cursorSize.y : t.height;
+            float w = cw * s.width / GameFrame.Width, h = ch * s.height / GameFrame.Height;
             var at = k == PointerCursor || k == HandCursor ? p : p - new Vector2(w / 2, h / 2);
             GUI.DrawTexture(new Rect(at.x, at.y, w, h), t);
         }

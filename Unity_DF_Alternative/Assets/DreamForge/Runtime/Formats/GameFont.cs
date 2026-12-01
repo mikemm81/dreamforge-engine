@@ -14,6 +14,9 @@ namespace DreamForge.Formats
         /// <summary>Pen advance of each character code 0-127.</summary>
         public byte[] Widths { get; }
         public int Height => Sheet.Height;
+        /// <summary>Where the font came from (for HD overrides of its glyphs; null if not set).</summary>
+        public string Res { get; set; }
+        public int Entry { get; set; } = -1;
 
         GameFont(SpriteSheet s) { Sheet = s; Widths = s.Table; }
 

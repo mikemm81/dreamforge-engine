@@ -78,7 +78,13 @@ namespace DreamForge.World
             if (t != null) GUI.DrawTexture(r, t);
         }
 
-        /// <summary>The frames of RES0 entry <paramref name="entry"/> as textures, decoded once.</summary>
+        readonly System.Collections.Generic.Dictionary<int, Vector2Int> sizes = new System.Collections.Generic.Dictionary<int, Vector2Int>();
+
+        /// <summary>The original size of RES0 entry <paramref name="entry"/>'s pictures (an HD override may be larger).</summary>
+        public Vector2Int OriginalSize(int entry) => Frames(entry) != null && sizes.TryGetValue(entry, out var s) ? s : Vector2Int.zero;
+
+        /// <summary>The frames of RES0 entry <paramref name="entry"/> as textures, decoded once. A frame with an HD
+        /// override file (HD folder\RES0\&lt;entry&gt;_&lt;frame&gt;.png) uses it instead (docs/hd-textures.md).</summary>
         public Texture2D[] Frames(int entry)
         {
             if (sets.TryGetValue(entry, out var cached)) return cached;
@@ -96,8 +102,12 @@ namespace DreamForge.World
                 var sheet = SpriteSheet.Decode(res0.ReadEntry(res0.Entries[entry]));
                 frames = new Texture2D[sheet.Count];
                 int w = sheet.Width, h = sheet.Height, row = w * 4;
+                sizes[entry] = new Vector2Int(w, h);
+                var hd = loader.HdArt;
                 for (int i = 0; i < sheet.Count; i++)
                 {
+                    var over = hd.Texture("RES0", entry, i, sheet.Count);
+                    if (over != null) { frames[i] = over; continue; }
                     byte[] rgba = sheet.ToRgba(i, palette), flipped = new byte[rgba.Length];
                     for (int y = 0; y < h; y++) Buffer.BlockCopy(rgba, y * row, flipped, (h - 1 - y) * row, row);
                     var t = new Texture2D(w, h, TextureFormat.RGBA32, false)
@@ -133,7 +143,7 @@ namespace DreamForge.World
         void OnDestroy()
         {
             foreach (var f in sets.Values)
-                if (f != null) foreach (var t in f) if (t != null) Destroy(t);
+                if (f != null) foreach (var t in f) if (t != null && !HdArt.IsOverride(t)) Destroy(t);
         }
     }
 }

@@ -9,21 +9,30 @@ namespace DreamForge.World
     {
         public readonly int Width, Height, Transparent, Start;
         public readonly byte[] Pixels;
+        /// <summary>Where it comes from, for HD overrides (<see cref="HdArt"/>): RES file ("RES2"), entry, and the
+        /// picture within the entry (-1 = the entry's only or whole picture) of how many. Null Res = no identity.</summary>
+        public readonly string Res;
+        public readonly int Entry, Frame, Frames;
 
-        Picture(byte[] px, int start, int w, int h, int transparent)
+        Picture(byte[] px, int start, int w, int h, int transparent, string res = null, int entry = -1, int frame = -1, int frames = 1)
         {
             Pixels = px; Start = start; Width = w; Height = h; Transparent = transparent;
+            Res = res; Entry = entry; Frame = frame; Frames = frames;
         }
 
         public bool IsEmpty => Pixels == null;
 
         /// <summary>A large picture (height-1 sprites, one per row) as one image; otherwise sprite <paramref name="index"/>.</summary>
-        public static Picture Of(SpriteSheet s, int index = 0)
+        public static Picture Of(SpriteSheet s, int index = 0) => Of(s, index, null, -1);
+
+        /// <summary><see cref="Of(SpriteSheet, int)"/>, remembering that it is <paramref name="res"/> entry <paramref name="entry"/>.</summary>
+        public static Picture Of(SpriteSheet s, int index, string res, int entry)
         {
             if (s == null) return default;
-            if (s.Height == 1 && s.Count > 1) return new Picture(s.Pixels, 0, s.Width, s.Count, s.Transparent);
+            if (s.Height == 1 && s.Count > 1) return new Picture(s.Pixels, 0, s.Width, s.Count, s.Transparent, res, entry, -1, 1);
             if (index < 0 || index >= s.Count) return default;
-            return new Picture(s.Pixels, index * s.Width * s.Height, s.Width, s.Height, s.Transparent);
+            return new Picture(s.Pixels, index * s.Width * s.Height, s.Width, s.Height, s.Transparent, res, entry,
+                               s.Count > 1 ? index : -1, s.Count);
         }
 
         public bool Opaque(int x, int y)
@@ -46,10 +55,31 @@ namespace DreamForge.World
 
         public IndexedCanvas(int w, int h) { Width = w; Height = h; Px = new short[w * h]; Fill(Clear); }
 
-        public void Fill(short v) { for (int i = 0; i < Px.Length; i++) Px[i] = v; }
+        /// <summary>One drawing call, recorded so the same screen can be composed again with HD pictures.</summary>
+        public struct Op
+        {
+            public enum Kind { Fill, Rect, Draw }
+            public Kind What;
+            public Picture Picture;
+            public int X, Y, W, H, Rows;
+            public bool Mirror;
+            public short Colour;
+            public byte? Recolour;
+        }
+
+        /// <summary>The calls since the last <see cref="Fill"/> (which starts a new list).</summary>
+        public readonly System.Collections.Generic.List<Op> Ops = new System.Collections.Generic.List<Op>();
+
+        public void Fill(short v)
+        {
+            Ops.Clear();
+            Ops.Add(new Op { What = Op.Kind.Fill, Colour = v });
+            for (int i = 0; i < Px.Length; i++) Px[i] = v;
+        }
 
         public void Rect(int x, int y, int w, int h, byte colour)
         {
+            Ops.Add(new Op { What = Op.Kind.Rect, X = x, Y = y, W = w, H = h, Colour = colour });
             for (int yy = Math.Max(0, y); yy < Math.Min(Height, y + h); yy++)
                 for (int xx = Math.Max(0, x); xx < Math.Min(Width, x + w); xx++) Px[yy * Width + xx] = colour;
         }
@@ -61,6 +91,7 @@ namespace DreamForge.World
         public void Draw(Picture p, int x, int y, bool mirror = false, int rows = int.MaxValue, byte? recolour = null)
         {
             if (p.IsEmpty) return;
+            Ops.Add(new Op { What = Op.Kind.Draw, Picture = p, X = x, Y = y, Mirror = mirror, Rows = rows, Recolour = recolour });
             int h = Math.Min(p.Height, rows);
             for (int py = 0; py < h; py++)
             {
@@ -82,7 +113,7 @@ namespace DreamForge.World
         {
             foreach (char c in text)
             {
-                if (c < GameFont.Characters) Draw(Picture.Of(font.Sheet, c), x, y);
+                if (c < GameFont.Characters) Draw(Picture.Of(font.Sheet, c, font.Res, font.Entry), x, y);
                 x += font.Advance(c);
             }
             return x;
