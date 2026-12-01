@@ -156,9 +156,17 @@ MonoBehaviour:
   texelAspect: 1.6666666
   manualCellSize: 0
   cellSize: 3.3333333
+  hdOverrides: 1
+  hdFonts: 0
   textured: 1
   material: {fileID: 2100000, guid: a39b405451b1912469f8737846709c51, type: 2}
   tintVanishingWalls: 1
+  eyeHeight: 0.6
+  verticalFov: 60
+  originalProjection: 1
+  viewAngle: 82
+  startAtSavedPosition: 0
+  spritesBlock: 1
   spawnCell: {x: -1, y: -1}
 --- !u!4 &1671125378
 Transform:

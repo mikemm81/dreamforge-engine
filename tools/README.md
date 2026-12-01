@@ -19,5 +19,6 @@ Python 3, standard library only. Run them with `python3 -I`. They read your own 
 | `save_dump.py SAVE.DAT [--all]` | *Menzoberranzan* party and built-in characters (fields only) |
 | `level_cross.py GAME=DIR ...` | Check `LEVELS.DAT` of any of the games |
 | `script_cross.py check\|table GAME=RES9 ...` | Check the dialogue scripts' structure (no text) |
+| `hd_upscale.py HD_FOLDER --models DIR [--force]` | Upscale the engine's HD export 4× with transparency kept (fonts skipped). **Not stdlib-only:** needs PyTorch + CUDA, spandrel, numpy, Pillow, and model files you download. See [../docs/hd-textures.md](../docs/hd-textures.md#upscaling-the-exports) |
 
 `GAME` is `strahd`, `menzo` or `prophet`. Formats are described in [../docs/formats/](../docs/formats/README.md).

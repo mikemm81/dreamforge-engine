@@ -120,6 +120,26 @@ Two manifests say where each file is used, starting with the list of levels:
 
 For *Menzoberranzan* that is 35 levels: 609 textures (8.4 MB, 259 of them with transparency) and 929 sprite pictures (5.3 MB). Afterwards the level state is reset and level 1 is loaded.
 
+## Upscaling the exports
+
+`tools/hd_upscale.py` turns the exported originals into override files in one run:
+
+```
+python tools/hd_upscale.py <HD folder> --models <folder with the model files>
+```
+
+- **What it reads and writes:** every `originals\RES<n>\*.png` in the HD folder, to `RES<n>\` with the same name, so the engine picks them up. Each output is exactly 4× the original, RGBA.
+- **Fonts are skipped:** every file a `manifest.txt` flags (`RES0` 0–10 in *Menzoberranzan*) is left alone and listed in `upscale_skipped_fonts.txt`.
+- **Resumable:** files whose output already exists are skipped; `--force` redoes them. A file that fails is reported at the end and the run goes on.
+- **Needs** an NVIDIA GPU with PyTorch (CUDA build), plus `spandrel`, `numpy` and `Pillow`. This is the only tool that is not standard library only.
+- **Models are not included.** Download them from [OpenModelDB](https://openmodeldb.info/) and check each one's licence. By default the tool uses `1x-DitherDeleterV3-Smooth.pth` (removes the ordered dither first) and `4x-Fatal-Pixels.pth` (made for pixel art); `--pre`, `--model` and `--no-pre` pick others. Any 4× model that spandrel can load works.
+- **Speed:** about 0.3–0.5 s per 64 × 192 picture on a mid-range GPU once the models are loaded. The full *Menzoberranzan* export without the fonts is about 2,950 pictures, roughly 15–25 minutes.
+
+How it keeps transparency clean:
+1. Under transparent pixels it copies in the nearest visible colour, so the model does not pull the black background into the edges (no dark halo).
+2. Colour: the clean-up model, then the 4× model.
+3. Transparency: the 4× model run on the mask alone, faint fringes cut off, and the result kept within half an original pixel of the original outline. Without that last step the model fills narrow gaps, such as between a stool's legs, with a semi-transparent haze.
+
 ## Exporting a level's originals
 
 In Play mode, right-click the **LevelLoader** component on **LevelWalk** and choose **Export this level's textures for HD**. That writes the current level's original textures to `originals\RES4\`, with a list of where each is used.
