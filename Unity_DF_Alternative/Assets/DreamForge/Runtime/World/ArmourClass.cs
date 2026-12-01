@@ -11,12 +11,15 @@ namespace DreamForge.World
     /// - Every equipped item (slots 12-20) adds its OBJECTS.DAT +0x34 (s8). 35 armours, 6 shields, 3 helms and
     ///   the protection items use it, and it gives the published AD&D values (leather and padded 8, ring 7,
     ///   chain 5, banded 4, plate 3, shield 1 better), except scale mail (5 here, 6 in the rules).
-    /// - Armour and shields (kinds 4 and 2) also subtract their magic plus (+0x37): Drizzt's chain mail is -5
-    ///   with +4, as in his published mithral chain mail +4.
-    /// - The magic plus of cloaks and rings is NOT applied: the cloaks of protection hold -1 with +1 or +2 and
-    ///   the ring of protection -1 with +0, so how they combine is unclear (a fork, see the docs).
-    /// NOT FROM DATA: the dexterity adjustment is the published AD&D 2nd edition table; whether and how the game
-    /// applies it is not known.
+    /// - Every item with a non-zero +0x34 also subtracts its magic plus (+0x37): Drizzt's chain mail is -5 with
+    ///   +4, as in his published mithral chain mail +4. OBSERVED for a cloak in the original: the cloak of
+    ///   protection (-1, plus 2) counts -3 (a cleric with DEX 9 and a shield went from 7 to 6 when it replaced
+    ///   padded armour; the elf with DEX 18 went from 1 to 3 when it replaced elven chain mail).
+    /// - OBSERVED: while one hand holds a two-handed item (+0x35 = 2), the other hand's item doesn't count: a
+    ///   shield next to the composite bow left AC 1, and taking the bow away made it 0. (The manual: "items in
+    ///   the other hand are unavailable".) Seen with the bow in the right hand; the left-hand case is inferred.
+    /// NOT FROM DATA: the dexterity adjustment is the published AD&D 2nd edition table. It fits every AC seen
+    /// (DEX 18: -4, DEX 9: 0).
     /// </summary>
     public static class ArmourClass
     {
@@ -36,14 +39,24 @@ namespace DreamForge.World
         {
             var r = new Result { Base = c.BaseArmourClass, Dexterity = DexterityAdjustment(c.Ability[1]) };
             if (items == null) return r;
+            int unavailable = UnavailableHand(c, items);
             for (int s = Character.BackpackSlots; s < Character.ItemSlots; s++)
             {
                 var t = items[c.Items[s]];
-                if (t == null) continue;
+                if (t == null || s == unavailable) continue;
                 r.Items += t.ArmourClass;
-                if (t.ArmourClass != 0 && (t.Kind == KindArmour || t.Kind == KindShield)) r.Magic -= t.MagicPlus;
+                if (t.ArmourClass != 0) r.Magic -= t.MagicPlus;
             }
             return r;
+        }
+
+        /// <summary>The hand whose item doesn't count because the other hand holds a two-handed item, or -1.</summary>
+        public static int UnavailableHand(Character c, ItemTypes items)
+        {
+            if (items == null) return -1;
+            if (EquipRules.IsTwoHanded(items[c.Items[EquipRules.RightHand]])) return EquipRules.LeftHand;
+            if (EquipRules.IsTwoHanded(items[c.Items[EquipRules.LeftHand]])) return EquipRules.RightHand;
+            return -1;
         }
 
         /// <summary>AD&amp;D 2nd edition defensive adjustment for dexterity (published rules, not game data).</summary>

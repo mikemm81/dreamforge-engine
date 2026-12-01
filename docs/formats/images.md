@@ -91,8 +91,8 @@ How it was observed: black-box. I ran the original in DOSBox with the quick-star
   - **The left ability column is current, the right is the maximum.** They are equal in every screenshot.
 - **Not known (forks):**
   - **Which clock picture a weight gives.** Both quick-start characters show frame 0, carrying 34 and 69 weight units (`OBJECTS.DAT` +0x30).
-  - **Where cloaks, quivers and gauntlets go on the figure.** The engine doesn't draw them.
-  - **The game's rules for equipping.** The engine's are its own: hands take anything; the figure takes armour (kind 4) or a helm (kind 3).
+  - **Where the quiver, necklace and wrist pictures sit, and in what order they are drawn.** They have figure pictures at *icon* + 360, like the rest. The engine draws them at the mannequin's top left in this order: quiver, body, wrists, neck, head, then the hands. On short figures it lowers them by the fist or head drop. Cloaks and robes come in tall/short pairs like armour. Rings have no figure picture: `RES1` 427–432 are header-only.
+  - The equip rules are in [types.md](types.md#equipping-m).
 
 **Header-only entries (M).** Eight type 1 entries in `RES1` (427–432, 481, 583) end right after the 8-byte header and hold no pixels. A decoder that keeps reading takes the next entry's data. Checked: the engine's decoder and `tools/res_sprites.py` agree on all 972 type 1 entries in M's `RES0`, `RES1`, `RES2`, `RES7` and `RES8`, and both skip these eight.
 

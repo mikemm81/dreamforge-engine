@@ -16,9 +16,14 @@ namespace DreamForge.Formats
         public int ArmourClass;
         /// <summary>+0x37: magic plus (documented).</summary>
         public int MagicPlus;
-        /// <summary>+0x30, u8: weight (documented as likely). Unit not known: it looks like half-pounds (long sword 8,
-        /// chain mail 80, shield 20, against the published 4, 40 and 10 lb). INFERRED.</summary>
+        /// <summary>+0x30, u8: weight in half-pounds. OBSERVED: the original's message bar shows half this value
+        /// (long sword 8 -> "WEIGHT:4", mace 20 -> 10, mage scroll 1 -> 0.5).</summary>
         public int Weight;
+        /// <summary>+0x35, u8: hands needed (documented as likely); 2 = two-handed (quarterstaff, two-handed sword,
+        /// halberd, composite bow, javelin of lightning).</summary>
+        public int Hands;
+        /// <summary>+0x38, u8: number of damage dice; non-zero on weapons.</summary>
+        public int DamageDice;
     }
 
     public sealed class ItemTypes
@@ -65,6 +70,8 @@ namespace DreamForge.Formats
                     ArmourClass = (sbyte)b[o + 0x34],
                     MagicPlus = b[o + 0x37],
                     Weight = b[o + 0x30],
+                    Hands = b[o + 0x35],
+                    DamageDice = b[o + 0x38],
                 };
             }
             return new ItemTypes(t);

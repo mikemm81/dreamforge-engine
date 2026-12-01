@@ -67,7 +67,7 @@ The same, with a state block of 0x36EC bytes, effect records of 0x10 + 0x2C, and
 | 0x40 | `s16[12]` | backpack items, −1 = empty |
 | 0x58 | `s16[2]` | rings *(likely)* |
 | 0x5C | `s16[2]` | right and left hand |
-| 0x60–0x68 | `s16` ×5 | armour, helm, cloak *(likely)*, quiver, gauntlets |
+| 0x60–0x68 | `s16` ×5 | body (armour, cloak or robe: they share it, *observed*), head, neck *(likely)*, shoulder (quiver), wrists (bracers, gauntlets) |
 | 0x6A | 8 rows | mage spells, then 8 rows of cleric spells: 18 bytes a row, or 10 in S |
 
 THAC0 is a `u8` at 0x18A (M, P) or 0x10A (S). After it come timers and lasting effects: 58 in M and P, 26 in S.

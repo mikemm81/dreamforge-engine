@@ -29,13 +29,13 @@ namespace DreamForge.Formats
         /// <summary>Status 0x8000: an empty slot (in M and P also a dead character).</summary>
         public bool IsEmpty => (Status & StatusEmpty) != 0;
 
-        /// <summary>Slot names, in record order from 0x40 (backpack 12, rings 2 (likely), hands 2, armour, helm,
-        /// cloak (likely), quiver, gauntlets).</summary>
+        /// <summary>Slot names, in record order from 0x40 (backpack 12, rings 2 (likely), hands 2, body (armour,
+        /// cloak or robe: observed sharing one slot), head, neck (likely), shoulder (quiver), wrists).</summary>
         public static readonly string[] SlotNames =
         {
             "backpack 1", "backpack 2", "backpack 3", "backpack 4", "backpack 5", "backpack 6",
             "backpack 7", "backpack 8", "backpack 9", "backpack 10", "backpack 11", "backpack 12",
-            "ring", "ring", "right hand", "left hand", "armour", "helm", "cloak", "quiver", "gauntlets",
+            "ring", "ring", "right hand", "left hand", "body", "head", "neck", "quiver", "wrists",
         };
 
         public static Character Parse(byte[] b, int o)

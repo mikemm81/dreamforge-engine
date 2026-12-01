@@ -26,7 +26,9 @@ namespace DreamForge.World
     /// uses; the second picture of an armour pair, and the 19-row (helm) and 18-row (weapons) drop, for the short
     /// mannequins; that the hit point bar shrinks from the top; which ability column is current and which maximum.
     /// NOT KNOWN (shown as found, flagged): which clock picture goes with what weight (frame 0 is drawn, as seen
-    /// for both quick-start characters); where cloaks, quivers, gauntlets and rings go on the figure (not drawn).
+    /// for both quick-start characters); where the neck, quiver and wrist pictures sit and in what order (drawn at
+    /// the mannequin's top left like the rest; inferred). Rings have no figure picture (RES1 427-432 are stubs).
+    /// Equipping follows <see cref="EquipRules"/> (what was observed, what is from the manual and what is inferred).
     /// NOT FROM THE GAME: the item name shown under the mouse.
     /// </summary>
     [RequireComponent(typeof(LevelLoader))]
@@ -35,6 +37,8 @@ namespace DreamForge.World
     {
         [Tooltip("Draw the game's own character screen; off = the engine's sheet (V toggles it while open).")]
         [SerializeField] bool useGameArt = true;
+        [Tooltip("Refuse equips the character's classes may not use (the manual's and AD&D's rules). Off = like the original, which was seen to let a cleric hold a long sword.")]
+        [SerializeField] bool enforceClassRules = true;
 
         public const int Width = 320, Height = 400, ColumnWidth = 80, Palette0 = 0;
 
@@ -60,6 +64,9 @@ namespace DreamForge.World
         public const int MirrorRight = 79;
         /// <summary>The blue hand runes on every mannequin (doll-local): the character's right hand on the left.</summary>
         public static readonly RectInt RightHandRune = new RectInt(4, 133, 15, 34), LeftHandRune = new RectInt(61, 133, 15, 34);
+        /// <summary>Around the tall mannequins' fists (doll-local; the short ones' are <see cref="ShortFistDrop"/> lower).
+        /// Measured in RES2 15; a drop there goes to that hand (seen for the left hand).</summary>
+        public static readonly RectInt RightFist = new RectInt(6, 56, 22, 24), LeftFist = new RectInt(50, 56, 22, 24);
         public const int ClassY = 123, LevelY = 136, AlignmentY = 149, RaceY = 162;
         public const int AbilityY = 184, AbilityStep = 12, AbilityLabelX = 12, AbilityCurrentRight = 44, AbilityMaxRight = 67;
         public const int AcY = 260, HpY = 274, TotalXpY = 294, TotalXpRowsY = 320, NextXpY = 347, NextXpRowsY = 373;
@@ -91,7 +98,12 @@ namespace DreamForge.World
         {
             loader = GetComponent<LevelLoader>();
             party = GetComponent<PartyPanel>();
+            EquipRules.EnforceClassRules = enforceClassRules;
         }
+
+        void OnValidate() => EquipRules.EnforceClassRules = enforceClassRules;
+
+        public bool EnforceClassRules { get => enforceClassRules; set { enforceClassRules = value; EquipRules.EnforceClassRules = value; } }
 
         void Start() => Load();
 
@@ -175,10 +187,14 @@ namespace DreamForge.World
             }
             // Draw order: armour over the mannequin and the shield over the armour are seen; the helm and the
             // right hand don't overlap anything else in the shots, so their place in the order is not known.
-            Add(16, 0, true, false);                                   // armour (a pair: tall, short)
-            Add(17, shortDoll ? ShortHeadDrop : 0, false, false);      // helm
-            Add(14, shortDoll ? ShortFistDrop : 0, false, false);      // right hand
-            Add(15, shortDoll ? ShortFistDrop : 0, false, true);       // left hand, mirrored
+            // The quiver, wrists and neck pictures and their short-figure drops are inferred (never seen worn).
+            Add(EquipRules.Shoulder, shortDoll ? ShortFistDrop : 0, false, false);   // quiver
+            Add(EquipRules.Body, 0, true, false);                                    // armour, cloak or robe (pairs: tall, short)
+            Add(EquipRules.Wrists, shortDoll ? ShortFistDrop : 0, false, false);     // bracers, gauntlets
+            Add(EquipRules.Neck, shortDoll ? ShortHeadDrop : 0, false, false);       // necklace
+            Add(EquipRules.Head, shortDoll ? ShortHeadDrop : 0, false, false);       // helm
+            Add(EquipRules.RightHand, shortDoll ? ShortFistDrop : 0, false, false);  // right hand
+            Add(EquipRules.LeftHand, shortDoll ? ShortFistDrop : 0, false, true);    // left hand, mirrored
             return list;
         }
 
@@ -355,18 +371,25 @@ namespace DreamForge.World
                 int px = w.Mirror ? w.Picture.Width - 1 - (lx - w.X) : lx - w.X;
                 if (w.Picture.Opaque(px, dy - w.Y)) return w.Slot;
             }
-            if (RightHandRune.Contains(new Vector2Int(lx, dy))) return 14;
-            if (LeftHandRune.Contains(new Vector2Int(lx, dy))) return 15;
+            var d = new Vector2Int(lx, dy);
+            if (RightHandRune.Contains(d)) return EquipRules.Ring1;   // the manual: rings go on the hand pictures
+            if (LeftHandRune.Contains(d)) return EquipRules.Ring2;    // (which ring slot is which side: inferred)
+            int fist = IsShort(c) ? ShortFistDrop : 0;
+            if (RightFist.Contains(new Vector2Int(lx, dy - fist))) return EquipRules.RightHand;
+            if (LeftFist.Contains(new Vector2Int(lx, dy - fist))) return EquipRules.LeftHand;
             return Figure;   // the figure, but no drawn piece
         }
 
-        /// <summary><see cref="SlotAt"/>: on the figure but not on a worn picture (a drop there wears armour or a helm).</summary>
+        /// <summary><see cref="SlotAt"/>: on the figure but not on a worn picture or a hand.</summary>
         public const int Figure = -2;
 
         /// <summary>
-        /// Clicks on the paperdoll: an item is picked up, then put where the next click is. Backpack cells and the
-        /// hand runes take any item; the figure takes armour (kind 4) or a helm (kind 3). NOT FROM THE GAME: these
-        /// rules; the game's own (who may wear what, two-handed weapons, weight) are not known.
+        /// Clicks on the paperdoll: an item is picked up, then put where the next click is. A backpack cell takes
+        /// it there. On the figure, an item that is worn goes to its own slot wherever it is dropped, and anything
+        /// else goes to the hand it was dropped on, or the right hand (both observed in the original); a ring goes
+        /// to the ring picture it was dropped on, or the first free ring slot (inferred). The move happens only
+        /// if <see cref="EquipRules.Refusal"/> allows it, and an item in the way, which goes back where the held
+        /// one came from, must be allowed there too; otherwise nothing moves and the reason is shown.
         /// </summary>
         public void Click(Vector2Int p)
         {
@@ -374,7 +397,6 @@ namespace DreamForge.World
             int slot = SlotAt(p, out int col);
             if (Switch.Contains(new Vector2Int(p.x - col * ColumnWidth, p.y)) && !save.Party[col].IsEmpty) { Toggle(col); return; }
             if (slot == -1 || (slot == Figure && held == null)) return;
-            if (slot == Figure) slot = 16;
             var c = save.Party[col];
             if (held == null)
             {
@@ -382,29 +404,57 @@ namespace DreamForge.World
                 return;
             }
             var from = held.Value;
-            int item = save.Party[from.Character].Items[from.Slot];
-            var t = loader.ItemTypes?[item];
-            if (slot == 16 || slot == 17)
-            {
-                if (t != null && t.Kind == 3) slot = 17;
-                else if (t != null && t.Kind == ArmourClass.KindArmour) slot = 16;
-                else { message = $"{t?.Name ?? "that"}: not something to wear on the body or head"; held = null; dirty = true; return; }
-            }
-            if (from.Character == col && from.Slot == slot) { held = null; dirty = true; return; }
-            int there = c.Items[slot];
-            if (there >= 0 && from.Slot >= Character.BackpackSlots && (slot >= Character.BackpackSlots || !Fits(from.Slot, there)))
-            { message = "that place is taken"; held = null; dirty = true; return; }
-            save.Party[from.Character].Items[from.Slot] = there;   // a swap when the place was taken
-            c.Items[slot] = item;
-            Debug.Log($"[CHARSCREEN] {t?.Name} from {Character.SlotNames[from.Slot]} of {save.Party[from.Character].Name} to {Character.SlotNames[slot]} of {c.Name}");
-            held = null; message = null; dirty = true;
+            held = null; dirty = true;
+            message = Drop(from, col, slot).Error;
         }
 
-        bool Fits(int slot, int item)
+        public struct DropResult { public bool Moved; public int Slot; public string Error; }
+
+        /// <summary>Puts the item at <paramref name="from"/> where a click on <paramref name="slot"/> (a slot or
+        /// <see cref="Figure"/>) of party member <paramref name="col"/> sends it, if the rules allow.</summary>
+        public DropResult Drop(ItemPlace from, int col, int slot)
         {
-            if (slot < Character.BackpackSlots || slot == 14 || slot == 15) return true;
-            var t = loader.ItemTypes?[item];
-            return t != null && (slot == 16 ? t.Kind == ArmourClass.KindArmour : slot == 17 && t.Kind == 3);
+            var save = party.Save;
+            var owner = save.Party[from.Character];
+            var c = save.Party[col];
+            var items = loader.ItemTypes;
+            int item = owner.Items[from.Slot];
+            var t = items?[item];
+            int target = slot >= 0 && slot < Character.BackpackSlots ? slot : Target(t, slot, c);
+            if (from.Character == col && from.Slot == target) return new DropResult { Slot = target };
+            string why = EquipRules.Refusal(c, t, target);
+            int there = c.Items[target];
+            if (why == null && there >= 0)
+            {
+                string back = EquipRules.Refusal(owner, items?[there], from.Slot);
+                if (back != null) why = $"{items?.Name(there)} can't take its place: {back}";
+            }
+            if (why != null)
+            {
+                Debug.Log($"[CHARSCREEN] refused: {t?.Name} to {Character.SlotNames[target]} of {c.Name}: {why}");
+                return new DropResult { Slot = target, Error = why };
+            }
+            owner.Items[from.Slot] = there;   // a swap when the place was taken
+            c.Items[target] = item;
+            Debug.Log($"[CHARSCREEN] {t?.Name} from {Character.SlotNames[from.Slot]} of {owner.Name} to {Character.SlotNames[target]} of {c.Name}" +
+                      (there >= 0 ? $" ({items?.Name(there)} back to {Character.SlotNames[from.Slot]})" : ""));
+            return new DropResult { Moved = true, Slot = target };
+        }
+
+        /// <summary>Which slot a drop on the figure (<paramref name="clicked"/>: a worn slot, a hand, a ring
+        /// picture or <see cref="Figure"/>) sends the item to.</summary>
+        public static int Target(ItemType t, int clicked, Character c)
+        {
+            int worn = EquipRules.WornSlot(t);
+            if (worn == EquipRules.Ring1)
+            {
+                if (EquipRules.IsRing(clicked)) return clicked;
+                return c.Items[EquipRules.Ring1] < 0 ? EquipRules.Ring1 : c.Items[EquipRules.Ring2] < 0 ? EquipRules.Ring2 : EquipRules.Ring1;
+            }
+            if (worn >= 0) return worn;                                  // observed: a cloak dropped on the head goes on the body
+            if (EquipRules.IsHand(clicked)) return clicked;              // observed: a shield dropped on the empty left fist
+            if (clicked == EquipRules.Ring2) return EquipRules.LeftHand; // inferred: the hand next to that ring picture
+            return EquipRules.RightHand;                                 // observed: a scroll or shield dropped on the head
         }
 
         string Hover(Vector2Int p)
@@ -419,7 +469,10 @@ namespace DreamForge.World
                 return $"A.C. {ArmourClass.Compute(c, loader.ItemTypes)}";
             if (slot < 0) return null;
             int item = c.Items[slot];
-            return item >= 0 ? loader.ItemTypes?.Name(item) : null;
+            if (item < 0) return null;
+            string name = loader.ItemTypes?.Name(item);
+            if (slot == ArmourClass.UnavailableHand(c, loader.ItemTypes)) name += " (unavailable: a two-handed item is in the other hand)";
+            return name;
         }
 
         GUIStyle tip, tipShadow;

@@ -20,7 +20,7 @@ BUILTINS = 9
 TAIL = 0x10
 ABILITIES = ('STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA')
 SLOTS = (['backpack %d' % i for i in range(12)] + ['ring 1', 'ring 2', 'right hand', 'left hand',
-         'armour', 'helm', 'cloak', 'quiver', 'gauntlets'])
+         'body', 'head', 'neck', 'quiver', 'wrists'])
 
 
 def character(b, o):
