@@ -42,6 +42,15 @@ namespace DreamForge.Interaction
         public static string ProjectCopy(string game) =>
             Path.GetFullPath(Path.Combine(Application.dataPath, "..", "ExtractedData", game));
 
+        /// <summary>The text of an optional extracted file (no sample fallback), or null if it is missing.</summary>
+        public static string ReadOptional(string game, string fileName)
+        {
+            string dir = Folder(game);
+            if (dir == null) return null;
+            try { string path = Path.Combine(dir, fileName); return File.Exists(path) ? File.ReadAllText(path) : null; }
+            catch (IOException) { return null; }
+        }
+
         /// <summary>
         /// The text of <paramref name="fileName"/> ("items.json"): the extracted file if it exists, otherwise the
         /// sample. <paramref name="source"/> says which was used (shown in the console). Null if neither exists.
