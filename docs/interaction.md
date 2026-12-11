@@ -16,6 +16,7 @@ The engine's interaction layer: look at what's in front, examine an item, pick i
 | 1–9, click | Pick a dialogue choice. |
 | Space, Enter | Continue (a line with no choices) or end. |
 | Esc | End the conversation. |
+| F9 | Clear the saved progress (plot flags and conversation items). The LevelWalk Interactor's context menu also has **Clear saved progress**. |
 
 While a conversation is open, walking, the mouse zones and the party keys (1–4) are paused.
 
@@ -74,8 +75,37 @@ A conversation starts at `start`, or at its first node. A choice's `next` names 
 | `[plural\|singular]` | The plural form, or the singular when the party has one member. *Inferred*: the README says "unless only one party member is able", which the engine takes as "is in the party". |
 | `actions` | `set_flag`, `clear_flag`, `toggle_flag`: change a plot flag. `give_item`: adds the item to the inventory list. `take_item`: removes it if carried. Other actions (`recruit`, `npc_leaves`, `music`, `cinematic`, `drop_item`) are not done yet: the on-screen log says "(not done yet: …)". |
 
+### Saved progress
+
+Plot flags, and the items conversations give or take, are kept between Play sessions in the engine's own small file. It is not the game's save format.
+
+- **Where:** `progress-<game>.json` in Unity's persistent data folder, never in the repository. On Windows that's `%USERPROFILE%\AppData\LocalLow\<company>\<product>\`; the `[PROGRESS]` console line at the start of Play shows the full path.
+- **When:** written as soon as a flag or conversation item changes, and read when Play starts. Saved items are put back into the inventory list.
+- **Clearing:** F9 in Play, or **Clear saved progress** on the Interactor. Items already in the list stay until Play restarts.
+- **What's kept:** only conversation changes. Items picked up from the floor aren't kept, because which items are gone from a level isn't saved either; keeping one without the other would duplicate items.
+
+The file is plain JSON:
+
+```
+{
+  "version": 1,
+  "game": "menzo",
+  "saved": "2026-12-10 19:11:43",
+  "plot_flags": [66],
+  "items_given": [112, 94, 96],
+  "items_taken": []
+}
+```
+
+To save more state later, see the top comment of `ProgressSave.cs`.
+
+**Checked (restart test):**
+1. Cleared the progress, then ran conversation 12 (the bazaar merchant). It took the "flag clear" branch (n65 → n35) and set flag 66. The file then held flag 66 and the three items given.
+2. Stopped and restarted Play. The file was read, the items were back in the list, and the same conversation took the "flag set" branch (n65 → n30).
+3. Cleared the progress. The file was gone, the conversation went back to n35, and a further restart found no saved progress.
+
 **Not done yet:**
-- **Plot flags:** NOT FROM DATA where the game keeps them. They live for the Play session only: they start clear and aren't saved.
+- **Plot flags in the game's own saves:** where the game keeps them isn't known, so they aren't read from or written to SAVE01 and the others.
 - **Item counts:** `has_item` checks whether one is carried, not how many. Tests on item 65535 ("party has 4 x GEM") never hold.
 - **Not read:** `speech` (the voice) and `dialogue_screen`.
 - **Variant tests on stats and sex:** the README lists alignment, sex and stats (17+ or below 10) as possible tests, but the extracted file only uses classes, races and `anyone`. Only those three are handled.
@@ -97,6 +127,7 @@ All in `Runtime/Interaction/` unless noted. Each starts with a comment saying wh
 | Item handling | `ItemCatalog.cs` (items.json), `ItemExamineCard.cs` (the card) |
 | Inventory | `World/InventoryPanel.cs` (the list, now with names and categories from items.json, and X) and `Inventory` in `World/LevelPlay.cs` |
 | Dialogue data | `DialogueData.cs` (loading, matching, the conversation's rules), `DialogueWorld.cs` (plot flags and items) |
+| Saved progress | `ProgressSave.cs` (plot flags and conversation items between sessions) |
 | Dialogue UI | `DialogueBox.cs` |
 | Shared | `MiniJson.cs` (a small JSON reader), `ExtractedData.cs` (finding the files) |
 

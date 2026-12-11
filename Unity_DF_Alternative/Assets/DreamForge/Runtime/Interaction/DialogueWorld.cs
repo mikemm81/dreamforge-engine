@@ -10,9 +10,10 @@ namespace DreamForge.Interaction
     /// SECTION: dialogue data (the game state behind conversations).
     ///
     /// The engine's side of <see cref="IDialogueWorld"/>: plot flags and the player's inventory list.
-    /// - Plot flags: NOT FROM DATA where the game keeps them, so they live for this session only (they start
-    ///   clear and are not saved). <see cref="Flags"/> can be set from code to try other branches.
+    /// - Plot flags live in the saved progress (<see cref="ProgressSave"/>, the Interactor's Progress): they
+    ///   are kept between Play sessions in the engine's own file. NOT FROM DATA where the game keeps them.
     /// - give_item adds the item to the inventory list; take_item removes one if carried; has_item checks it.
+    ///   Both are recorded in the saved progress, so they are put back when Play starts again.
     ///   Some has_item tests carry item 65535 with a count in their text ("party has 4 x GEM"); counts aren't
     ///   read, and 65535 is never carried, so those tests take the "otherwise" branch.
     /// - Other actions (recruit, npc_leaves, music, cinematic, drop_item) aren't done yet: they are reported
@@ -22,9 +23,6 @@ namespace DreamForge.Interaction
     /// </summary>
     public sealed class DialogueWorld : IDialogueWorld
     {
-        /// <summary>Plot flags set this session (shared by all conversations).</summary>
-        public static readonly HashSet<int> Flags = new HashSet<int>();
-
         readonly LevelLoader loader;
         readonly Interactor interactor;
         readonly OnScreenLog log;
@@ -39,11 +37,13 @@ namespace DreamForge.Interaction
 
         readonly PartyPanel party;
 
-        public bool Flag(int flag) => Flags.Contains(flag);
+        ProgressSave Progress => interactor.Progress;
+
+        public bool Flag(int flag) => Progress.Flags.Contains(flag);
 
         public void SetFlag(int flag, bool on)
         {
-            if (on) Flags.Add(flag); else Flags.Remove(flag);
+            Progress.SetFlag(flag, on);   // saved at once
             Debug.Log($"[DIALOGUE] plot flag {flag} {(on ? "set" : "cleared")}");
         }
 
@@ -85,6 +85,7 @@ namespace DreamForge.Interaction
         {
             if (item < 0) return;
             loader.Inventory.Add(item);
+            Progress.Gave(item);
             Say($"received the {interactor.Items.Name(item, loader.ItemTypes)}");
         }
 
@@ -92,7 +93,13 @@ namespace DreamForge.Interaction
         {
             var items = loader.Inventory.Items;
             for (int i = 0; i < items.Count; i++)
-                if (items[i] == item) { loader.Inventory.RemoveAt(i); Say($"handed over the {interactor.Items.Name(item, loader.ItemTypes)}"); return; }
+                if (items[i] == item)
+                {
+                    loader.Inventory.RemoveAt(i);
+                    Progress.Took(item);
+                    Say($"handed over the {interactor.Items.Name(item, loader.ItemTypes)}");
+                    return;
+                }
         }
 
         public void Unhandled(DialogueAction a) => Say($"(not done yet: {a})");

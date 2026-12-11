@@ -21,6 +21,7 @@ namespace DreamForge.Interaction
     ///   X  examine the item in front (or, with the inventory list open (I), the selected carried item)
     ///   T  talk to the NPC in front
     ///   E  pick up the item in front (unchanged: LevelLoader.UseFacing, into the inventory list)
+    ///   F9 clear the saved progress (plot flags and conversation item changes; see ProgressSave)
     /// With the mouse, the talk cursor shows over an NPC in reach and a click starts the conversation
     /// (MouseControls asks <see cref="NpcUnderMouse"/>).
     ///
@@ -29,7 +30,7 @@ namespace DreamForge.Interaction
     /// nearest within <see cref="talkReach"/> cells inside a 45-degree cone, with no wall in between.
     /// NOT FROM DATA: the reaches, cones and keys are the engine's own choices.
     ///
-    /// It also owns the loaded data (<see cref="Items"/>, <see cref="Dialogues"/>), so the other sections find
+    /// It also owns the loaded data (<see cref="Items"/>, <see cref="Dialogues"/>, <see cref="Progress"/>), so the other sections find
     /// it in one place.
     ///
     /// To extend: a new kind of target (a door, a lever) gets a field in <see cref="LookTarget"/>, a test in
@@ -55,6 +56,8 @@ namespace DreamForge.Interaction
         public ItemCatalog Items { get; private set; }
         /// <summary>dialogue.json (or the sample).</summary>
         public DialogueLibrary Dialogues { get; private set; }
+        /// <summary>Plot flags and conversation item changes, kept between Play sessions (ProgressSave).</summary>
+        public ProgressSave Progress { get; private set; }
         /// <summary>What is in front of the player this frame.</summary>
         public LookTarget Looking { get; private set; }
         public float TalkReach { get => talkReach; set => talkReach = value; }
@@ -68,14 +71,25 @@ namespace DreamForge.Interaction
             log = GetComponent<OnScreenLog>();
             Items = ItemCatalog.Load(loader.Game);
             Dialogues = DialogueLibrary.Load(loader.Game);
+            Progress = ProgressSave.Load(loader.Game);
+            Progress.ApplyTo(loader.Inventory);   // items conversations gave or took in earlier sessions
+        }
+
+        /// <summary>Forgets the saved plot flags and item changes and deletes the file (F9 in Play).</summary>
+        [ContextMenu("Clear saved progress")]
+        public void ClearProgress()
+        {
+            Progress?.Clear();
+            Say("saved progress cleared (plot flags and conversation items); items already in the list stay until Play restarts");
         }
 
         void Update()
         {
+            var kb = Keyboard.current;
+            if (kb != null && kb.f9Key.wasPressedThisFrame && !DialogueBox.AnyOpen) ClearProgress();
             var player = loader.Player;
             if (player == null || loader.Play == null || DialogueBox.AnyOpen || !player.InputEnabled) { Looking = default; return; }
             Looking = Look();
-            var kb = Keyboard.current;
             if (kb == null) return;
             if (kb.xKey.wasPressedThisFrame)
             {
