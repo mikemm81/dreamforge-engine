@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -22,7 +23,7 @@ public class LabRecorder
 
     class Table { public int Id; public string Kind; public int At, Stride, Count; public byte[] Last; }
 
-    readonly int pid; readonly string memPath, capture; readonly int memMs, searchMs;
+    readonly int pid; readonly string memPath, capture, outDir; readonly int memMs, searchMs, snapMs;
     readonly StreamWriter log; readonly Stopwatch clock = Stopwatch.StartNew();
     readonly List<Table> tables = new List<Table>();
     readonly HashSet<string> captureFiles = new HashSet<string>();
@@ -42,10 +43,10 @@ public class LabRecorder
     }
     static readonly int[] Buttons = { 1, 2, 4 };   // VK_LBUTTON, VK_RBUTTON, VK_MBUTTON
 
-    public LabRecorder(int pid, string memPath, string outPath, string capture, int hz, int searchSeconds)
+    public LabRecorder(int pid, string memPath, string outPath, string capture, int hz, int searchSeconds, int snapSeconds)
     {
-        this.pid = pid; this.memPath = memPath; this.capture = capture;
-        memMs = 1000 / Math.Max(1, hz); searchMs = searchSeconds * 1000;
+        this.pid = pid; this.memPath = memPath; this.capture = capture; outDir = Path.GetDirectoryName(outPath);
+        memMs = 1000 / Math.Max(1, hz); searchMs = searchSeconds * 1000; snapMs = snapSeconds * 1000;
         log = new StreamWriter(outPath, true, new UTF8Encoding(false));
         Emit("\"k\":\"start\",\"wall\":\"" + DateTime.Now.ToString("o") + "\",\"hz\":" + hz);
     }
@@ -190,6 +191,15 @@ public class LabRecorder
         }
     }
 
+    // The whole RAM, gzipped, written in place (about 0.1 s every 30 s). For finding state the tables
+    // don't cover (the clock, spell effects) by comparing snapshots.
+    void Snapshot(byte[] m, long now)
+    {
+        string path = Path.Combine(outDir, string.Format("ram_{0:0000000}.bin.gz", now));
+        Emit("\"k\":\"snap\",\"file\":\"" + Path.GetFileName(path) + "\"");
+        using (var f = File.Create(path)) using (var g = new GZipStream(f, CompressionLevel.Fastest)) g.Write(m, 0, m.Length);
+    }
+
     void Captures()
     {
         if (string.IsNullOrEmpty(capture) || !Directory.Exists(capture)) return;
@@ -206,7 +216,7 @@ public class LabRecorder
         using (var fs = new FileStream(memPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
             var mem = new byte[fs.Length];
-            long nextMem = 0, nextSearch = 0;
+            long nextMem = 0, nextSearch = 0, nextSnap = 0;
             while (!proc.HasExited)
             {
                 long now = clock.ElapsedMilliseconds;
@@ -218,10 +228,12 @@ public class LabRecorder
                     while (got < mem.Length) { int r = fs.Read(mem, got, mem.Length - got); if (r <= 0) break; got += r; }
                     Diff(mem);
                     if (now >= nextSearch) { nextSearch = now + searchMs; Search(mem); Captures(); }
+                    if (snapMs > 0 && now >= nextSnap) { nextSnap = now + snapMs; Snapshot(mem, now); }
                     log.Flush();
                 }
                 Thread.Sleep(10);
             }
+            try { fs.Position = 0; int got = 0; while (got < mem.Length) { int r = fs.Read(mem, got, mem.Length - got); if (r <= 0) break; got += r; } if (snapMs > 0) Snapshot(mem, clock.ElapsedMilliseconds); } catch (IOException) { }
         }
         Emit("\"k\":\"end\"");
         log.Close();

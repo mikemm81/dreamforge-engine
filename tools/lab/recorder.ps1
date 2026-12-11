@@ -8,7 +8,8 @@ param(
   [Parameter(Mandatory)] [string]$Out,
   [string]$Capture = '',
   [int]$MemoryHz = 10,
-  [int]$SearchSeconds = 3
+  [int]$SearchSeconds = 3,
+  [int]$SnapshotSeconds = 30
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition (Get-Content -Raw (Join-Path $PSScriptRoot 'LabRecorder.cs'))
@@ -18,5 +19,5 @@ while (-not (Test-Path $MemoryFile)) {
   Start-Sleep -Milliseconds 200
   if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { exit }
 }
-$rec = [LabRecorder]::new($ProcessId, $MemoryFile, (Join-Path $Out 'events.jsonl'), $Capture, $MemoryHz, $SearchSeconds)
+$rec = [LabRecorder]::new($ProcessId, $MemoryFile, (Join-Path $Out 'events.jsonl'), $Capture, $MemoryHz, $SearchSeconds, $SnapshotSeconds)
 $rec.Run()

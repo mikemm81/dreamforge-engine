@@ -18,6 +18,11 @@
 
 Container capacities are in the program, not in the save. Level and position in the state block: `s32` level at 0x38, `s32` y at 0x3C, `s32` x at 0x40 (16.16), `s32` angle at 0x44.
 
+**The clock *(likely)*:** the `u32` at 0x2F65 (the second of "ticks, clock") looks like the hour of day in 16.16.
+- In 10 test saves it is 0x150000 (21:00) or 0x170000 (23:00), always on the hour.
+- Slot 10 of the lab, at 21:00, shows a night sky on level 4 (see [../lab.md](../lab.md)).
+- The ticks before it and the game time after the effects both grew by 2818 between a 21:00 and a 23:00 save. How many ticks make an hour is not known yet.
+
 - **Checked against data.** Both M sample saves hold level 1, y 4.5 and x 6.5 or 6.088 (grid units, as in spawns), and angle 180. Those positions are in the middle of the inn.
 - **Angle *(likely)*.** The angle is taken as degrees, with the same convention as spawn facing (0 = towards y + 1, clockwise). 180 then faces the bar. Not checked in the game.
 

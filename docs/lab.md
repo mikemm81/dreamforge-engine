@@ -31,6 +31,12 @@ The master's slot 10 is a lab save named **LAB: GNOLL FIGHT LEVEL 4**: the party
 - **`recorder.ps1` + `LabRecorder.cs`** are started by `lab-run.ps1` and stop when DOSBox-X closes.
   - **Memory:** DOSBox-X keeps the emulated RAM in a file (`memory file=` in the config), and the recorder reads that file 10 times a second.
   - **Input:** it reads mouse buttons and keys 100 times a second, only while the DOSBox-X window is in front.
+  - **Snapshots:** every 30 seconds, and once at the end, it writes the whole RAM gzipped to `rec\ram_<ms>.bin.gz`. These are for state the tables don't cover, such as the clock and spell effects, found by comparing snapshots.
+- **`frames.ps1 -Run <run folder> -At 60.1,92.2`** (with `VideoFrames.cs`) saves the video frames at those moments of the recording as `frames\frame_<seconds>s.png` in the run folder.
+  - The moments are in seconds on the recorder's clock.
+  - It decodes DOSBox-X's ZMBV video itself (8- and 32-bit), so no video tools are needed.
+  - What's on screen lags the recording by about 1.3 s.
+  - This is how on-screen messages are read ("DULCINEAO CASTS MAGIC MISSILE").
 
 ### What the recorder finds and logs
 
@@ -54,12 +60,14 @@ Tables are found from their contents, not from fixed addresses. The search runs 
 | `key` | `vk`, `down` | A key pressed or released (Windows key code) |
 | `mouse` | `b`, `down`, `x`, `y` | A mouse button pressed or released: 1 left, 2 right, 4 middle; `x`, `y` in window pixels |
 | `capture` | `file` | A new file in the capture folder (a video started) |
+| `snap` | `file` | A RAM snapshot written |
 | `end` | | The recorder stopped |
 
 **Sizes**
 - **The recording:** small *(estimated: 1–5 MB an hour)*, because only changed bytes are written.
 - **Video** *(measured)*: about 21 MB for the 50-second intro movie, the worst case. Play should be about 10–25 MB a minute, so a 15-minute session is a few hundred MB. Delete old runs when they've been looked at.
 - **The memory file:** 16 MB while a run is open, deleted afterwards.
+- **Snapshots** *(measured)*: about 1.7 MB each in play, so about 60 MB for 15 minutes.
 
 ## Status *(2026-12-11)*
 
@@ -79,6 +87,32 @@ Tables are found from their contents, not from fixed addresses. The search runs 
   - **Also seen *(not yet read closely)*:**
     - The monsters' state took values 1 and 4 during the fight as well as 0, 2 and 3.
     - The cleric's hit points went from 20 to 14, and the fighter's from 17 to 0 by the end of the fight.
+  - **Spells cast in session 0** *(seen in the recording and in the video's messages)*:
+
+    | Recorder time | Message on screen | Spell row and slot byte | What else changed |
+    |---|---|---|---|
+    | 60.1 s | DULCINEAO CASTS MAGIC MISSILE | mage level 1 (row 0), byte 5: 0x11 → 0x01 | The bugbear's hit points 32 → 16, and its state went to 1, in the same sample. |
+    | 77.0 s | ALDICOW CASTS HOLD PERSON, after "CAST SPELL ON WHICH CREATURE? (ESC ABORTS)" | cleric level 2 (row 9), byte 2: 0x11 → 0x01 | Nothing in the gnolls' watched fields. It may have failed, or "held" may be kept elsewhere *(unknown)*. |
+    | 92.2 s | DULCINEAO CASTS LIGHT | mage level 1 (row 0), byte 4: 0x11 → 0x01 | The caster's record at +0x1C7 = 2 and +0x1D3 = 0xACCC: a lasting effect *(likely: kind, and when it ends)*. The night view gets brighter in the video. |
+    | 105.7 s | ALDICOW CASTS PRAYER | cleric level 3 (row 10), byte 4: 0x11 → 0x01 | Both characters' records got +0x1C9 = 0x20 and +0x223 = 0x1E1C, and both portraits show the sparkle effect. |
+
+    **Guesses**
+    - **Slot bytes:** the bytes in a spell row look like one per memorized slot. 0x11 is memorized and ready; casting clears the high nibble, leaving 0x01.
+    - **Spell names on screen:** the spell panel lists a level's spells by name: ARMOR and LIGHT for mage level 1; AID, DRAW DEXTERITY and HOLD PERSON for cleric level 2.
+    - **Ends of effects:** when the fighter was knocked out (106.4 s), status +0x11 became 0x40 and the Light and Prayer bytes in that character's record were cleared.
+
+    **Unknown**
+    - Which byte position in a row is which spell.
+    - Hold Person's effect.
+    - How the 0xACCC and 0x1E1C values count down.
+  - **Also in the party records** *(seen; meanings likely)*:
+    - **Weapon ready time:** +0x18B (right hand) and +0x18F (left hand) are set when a weapon is used and cleared when it's ready again. The value grows through the session (0x1D7 … 0x551), so it looks like a clock reading for when the weapon is ready, on a clock that runs about 17 a second *(estimated from the recording)*.
+    - **Damage numbers on the portrait:** +0x2B7, +0x2BB and +0x2BF are paired with the bytes at +0x2C3, +0x2C7 and +0x2CB. The first slot holds right-hand damage dealt, the second left-hand damage dealt, and the third damage taken. Each value matched a monster's or the character's hit-point drop in the same sample (for example 9 and 8 for the bugbear's 16 → 7 → −1, and 2, 4, 7, 4 for the fighter's 17 → 15 → 11 → 4 → 0). Each value is cleared about a second later.
+    - **Experience:** awarded at each kill, at +0x26 (and +0x2A for the fighter/mage's second class).
+  - **Kill timing:** a monster's state goes to 3 when its hit points go to 0 or below. Flag 0x800 follows about 3 s later (gnoll 6: state 3 at 86.7 s, flag at 90.0 s), perhaps when the death animation ends *(guess)*.
+  - **Night:** level 4 is outdoors, and the sky in slot 10 is a night sky. The save's clock field reads 21:00 (see [saves.md](formats/saves.md#menzoberranzan)).
+    - The clock didn't visibly change in a 2-minute session.
+    - How fast it runs, and what changes at daylight, need the RAM snapshots and a longer session (7 below).
 - **Video:** `DX-CAPTURE /V` records the whole run. The game runs as two programs, so there are two files (`code_000.avi`, which is short, then `code_001.avi`).
 - **Intro:** the opening movie can't be skipped (Esc only skips the first title screens). It takes about 2–3 minutes before the title menu.
 
@@ -114,6 +148,10 @@ Every session starts from a fresh copy, so nothing you do carries over to the ne
 | 3 | `fighter` | Attack with the **fighter only**, clicking again as soon as the weapon is ready, for as long as there is a monster in reach (aim for 30+ swings; reload slot 10 inside the session if all are dead). | The fighter's to-hit and damage, and the weapon's recovery time. 30+ swings are needed to tell the dice apart. |
 | 4 | `each` | Same as 3, but take turns with every party member that has a weapon, 10+ swings each. | To-hit and damage per character, weapon and strength. |
 | 5 | `hits` | Turn so the gnoll is beside or behind you, then don't fight back. Let the party be hit until one character is knocked out or dies. | Party damage, knock-out and death, and when the game says so. |
-| 6 | `rest` | Fight as in 1 until the monsters are dead, then rest (the game's rest/camp) until the party is healed or the game stops you. | How resting heals, and how long it takes. |
+| 6 | `rest` | Fight as in 1 until the monsters are dead. Then rest (the game's rest/camp), pray and memorize spells, until the party is healed or the game stops you. Press **S** at the end. | How resting heals, how long it takes, how spells come back, and how far the clock moves. |
+| 7 | `night` | Fight as in 1 until the monsters are dead. Then save to slot 8, wait 5 minutes without doing anything, and save to slot 9. Then rest until the sky is light, or as long as the game lets you, and press **S**. Note the in-game time if the game shows it. | How fast the clock runs, and when and how night turns to day (the sky, the light, anything else). |
+| 8 | `spells` | Cast every spell the two characters have memorized, one at a time, on a gnoll where the spell asks for a target. Wait for each message before the next cast. | Which slot is which spell, and what each one does in the records (damage, held, lasting effects, their timers). Magic Missile, Light, Hold Person and Prayer were seen in session 0. |
 
-**Later, not yet:** spells. A spell checklist needs a save with spells memorized, and comes once melee is understood.
+**Every session:** if you remember, press **S** before closing. It costs nothing and gives a file to check the recording against.
+
+Sessions 1–5 and 8 can be played in any order. 6 and 7 are longer.
