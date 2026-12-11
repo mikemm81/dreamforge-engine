@@ -16,6 +16,8 @@ The engine's interaction layer: look at what's in front, examine an item, pick i
 | 1–9, click | Pick a dialogue choice. |
 | Space, Enter | Continue (a line with no choices) or end. |
 | Esc | End the conversation. |
+| Click a weapon box | Attack with that weapon. The boxes are the two hand boxes above each portrait: the weapon's picture, dark while it recovers, a damage burst on a hit. *NOT FROM DATA*: their size and place, the burst's look. |
+| Click a monster | The cursor is a sword over a monster; a click attacks, combat picks the weapon. |
 | F5 | Save now, in the game's save format, with the party's position. |
 | F9 | Clear the saved progress (the remake's save folder and side file). The LevelWalk Interactor's context menu also has **Clear saved progress**. |
 
@@ -145,3 +147,7 @@ All in `Runtime/Interaction/` unless noted. Each starts with a comment saying wh
 | Shared | `MiniJson.cs` (a small JSON reader), `ExtractedData.cs` (finding the files) |
 
 `LevelLoader` adds the components to LevelWalk when Play starts, like the other panels. The scene file is unchanged.
+
+### Combat screen pieces
+
+`WeaponBoxes.cs` draws the boxes, handles their clicks and shows the bursts; `MouseControls` shows the sword cursor and sends monster clicks to combat. Everything combat decides comes through `ICombatInput` (ready fraction, attack by box, attack with any ready weapon, which monster the sword shows for, a `Hit` event). Until combat sets `WeaponBoxes.Combat`, `StandInCombat` answers with a fixed 1.5 s ready time and fixed damage 5 (*NOT FROM DATA*, changes nothing in the game); its "monsters" are NPCs in reach with no conversation.

@@ -101,7 +101,16 @@ namespace DreamForge.World
             loader = GetComponent<LevelLoader>();
             party = GetComponent<PartyPanel>();
             frame = GetComponent<GameFrame>();
+            weaponBoxes = GetComponent<WeaponBoxes>();
+            if (weaponBoxes == null) weaponBoxes = gameObject.AddComponent<WeaponBoxes>();
         }
+
+        WeaponBoxes weaponBoxes;
+
+        /// <summary>The monster combat says the sword cursor shows for under <paramref name="p"/>, or null (combat decides, not the screen).</summary>
+        WorldNpc MonsterAt(Vector2 p) =>
+            loader.Player != null && weaponBoxes != null && ViewRect().Contains(p) && PadAt(p) == Zone.None
+                ? weaponBoxes.Combat.TargetAt(RayAt(p)) : null;
 
         void Start()
         {
@@ -170,10 +179,15 @@ namespace DreamForge.World
             if (menuOpen) return "menu open";
             if (MenuRect().Contains(p)) { OpenMenu(); return "menu"; }
             if (Busy) return "busy";
+            string box = weaponBoxes?.Click(p);   // a weapon box: attack with that weapon
+            if (box != null) return box;
             int slot = PortraitAt(p);
             if (slot >= 0) { party.OpenSheet(slot); return $"sheet {slot}"; }
             if (PadAt(p) == Zone.None && HandAt(p))
                 return loader.HandClick(RayAt(p)) ? "hand: done" : "hand: nothing";
+            // A monster click goes to combat, which picks the weapon (seen in the original: the sword cursor over a monster).
+            var monster = MonsterAt(p);
+            if (monster != null) return weaponBoxes.Combat.AttackWithAnyReady(monster) ? "attack" : "attack: not now";
             // NOT FROM DATA: the talk cursor (RES0 58 frame 1) shows over an NPC in reach; a click talks to it.
             var npc = TalkAt(p);
             if (npc != null) return interactor.Talk(npc) ? "talk" : "talk: nothing to say";
@@ -378,9 +392,11 @@ namespace DreamForge.World
         {
             if (Busy || freeMouseLook) return PointerCursor;
             if (MenuRect().Contains(p) || PortraitAt(p) >= 0) return HandCursor;
+            if (weaponBoxes != null && weaponBoxes.BoxAt(p, out _, out _)) return HandCursor;   // NOT FROM DATA: the hand over a clickable box
             // OBSERVED in the original: over the view the cursor stays the pointer until the button is held;
             // then it shows the arrow of the zone being driven.
-            if (held == Zone.None) return PadAt(p) == Zone.None && HandAt(p) ? HandCursor : TalkAt(p) != null ? TalkCursor : PointerCursor;
+            // The sword over a monster (RES0 58 frame 2): whether it shows is combat's call (ICombatInput.TargetAt).
+            if (held == Zone.None) return PadAt(p) == Zone.None && HandAt(p) ? HandCursor : MonsterAt(p) != null ? AttackCursor : TalkAt(p) != null ? TalkCursor : PointerCursor;
             switch (held)
             {
                 case Zone.TurnLeft: return 3;
