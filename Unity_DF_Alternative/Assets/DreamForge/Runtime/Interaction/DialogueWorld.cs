@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Collections.Generic;
+using DreamForge.Formats;
 using DreamForge.World;
 using UnityEngine;
 
@@ -33,7 +34,10 @@ namespace DreamForge.Interaction
             this.loader = loader;
             this.interactor = interactor;
             this.log = log;
+            party = loader.GetComponent<PartyPanel>();
         }
+
+        readonly PartyPanel party;
 
         public bool Flag(int flag) => Flags.Contains(flag);
 
@@ -44,6 +48,38 @@ namespace DreamForge.Interaction
         }
 
         public bool HasItem(int item) => loader.Inventory.Has(item);
+
+        IEnumerable<Character> Members()
+        {
+            var save = party != null ? party.Save : null;
+            if (save == null) yield break;
+            foreach (var c in save.Party) if (!c.IsEmpty) yield return c;
+        }
+
+        /// <summary>Party members in the loaded save; 1 with no save (the "[plural|singular]" choice then says "I").</summary>
+        public int PartySize
+        {
+            get { int n = 0; foreach (var _ in Members()) n++; return n == 0 ? 1 : n; }
+        }
+
+        /// <summary>
+        /// The first party member whose class (any of a multiclass's classes) or race matches
+        /// <paramref name="test"/> ("ranger", "dwarf"), or null. Race names come from the game's own text.
+        /// </summary>
+        public string Passes(string test)
+        {
+            if (string.IsNullOrEmpty(test)) return null;
+            foreach (var c in Members())
+            {
+                foreach (int cls in c.ClassIds)
+                    if (cls >= 0 && string.Equals(EquipRules.ClassName(cls), test, System.StringComparison.OrdinalIgnoreCase)) return Name(c);
+                if (party != null && string.Equals(party.RaceName(c).Trim(), test, System.StringComparison.OrdinalIgnoreCase)) return Name(c);
+            }
+            return null;
+        }
+
+        static string Name(Character c) =>
+            System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase((c.Name ?? "").Trim().ToLowerInvariant());
 
         public void GiveItem(int item)
         {

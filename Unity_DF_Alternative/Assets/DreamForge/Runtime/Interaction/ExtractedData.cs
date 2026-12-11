@@ -9,10 +9,9 @@ namespace DreamForge.Interaction
     /// SECTION: shared helper for the data loaders (ItemCatalog, DialogueLibrary).
     ///
     /// Finds the JSON files the data loaders read, in this order:
-    ///   1. the extracted game data: "&lt;game&gt;.extracted = &lt;folder&gt;" in data-path.txt, for example
-    ///        menzo.extracted = \\wsl.localhost\Ubuntu\home\&lt;you&gt;\ai\output\dreamforge\extracted
-    ///      holding items.json and dialogue.json (made from your own copy of the game; outside the repository,
-    ///      never committed);
+    ///   1. the extracted game data (items.json and dialogue.json, made from your own copy of the game; game
+    ///      text, never committed), in the project's copy Unity_DF_Alternative/ExtractedData/&lt;game&gt;/
+    ///      (gitignored), or in the folder named by "&lt;game&gt;.extracted = &lt;folder&gt;" in data-path.txt;
     ///   2. otherwise the SAMPLE file shipped with the engine: Assets/DreamForge/Resources/DreamForge/
     ///      items.sample.json or dialogue.sample.json. These hold a few placeholder entries in the same shape,
     ///      so everything can be tried before the real files exist.
@@ -26,12 +25,22 @@ namespace DreamForge.Interaction
         /// <summary>Folder of the samples inside a Resources folder (Resources.Load path, no extension).</summary>
         public const string SampleFolder = "DreamForge/";
 
-        /// <summary>The extracted-data folder from data-path.txt, or null if there is no such line.</summary>
+        /// <summary>
+        /// The extracted-data folder: the "&lt;game&gt;.extracted" line of data-path.txt if there is one, otherwise
+        /// the project's own copy, Unity_DF_Alternative/ExtractedData/&lt;game&gt;/ (gitignored, outside Assets so
+        /// Unity doesn't import it), if that folder exists. Null if neither.
+        /// </summary>
         public static string Folder(string game)
         {
             var map = DataPaths.Load(out _);
-            return map != null && map.TryGetValue(game + ".extracted", out string dir) && dir.Length > 0 ? dir : null;
+            if (map != null && map.TryGetValue(game + ".extracted", out string dir) && dir.Length > 0) return dir;
+            string local = ProjectCopy(game);
+            return Directory.Exists(local) ? local : null;
         }
+
+        /// <summary>Where the project keeps its copy of the extracted files for <paramref name="game"/>.</summary>
+        public static string ProjectCopy(string game) =>
+            Path.GetFullPath(Path.Combine(Application.dataPath, "..", "ExtractedData", game));
 
         /// <summary>
         /// The text of <paramref name="fileName"/> ("items.json"): the extracted file if it exists, otherwise the

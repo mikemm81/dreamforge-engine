@@ -11,6 +11,8 @@
 .utmp/
 /Unity_DF_Alternative/[Ll]ibrary/
 /Unity_DF_Alternative/[Tt]emp/
+# Extracted game data (items.json, dialogue.json): game text, local only. Never commit.
+/Unity_DF_Alternative/ExtractedData/
 /Unity_DF_Alternative/[Oo]bj/
 /Unity_DF_Alternative/[Bb]uild/
 /Unity_DF_Alternative/[Bb]uilds/

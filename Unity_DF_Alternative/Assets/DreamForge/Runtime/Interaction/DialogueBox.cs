@@ -67,7 +67,7 @@ namespace DreamForge.Interaction
             if (!IsOpen) return;
             var visible = conversation.VisibleChoices;
             if (visible.Count > 0 && (index < 0 || index >= visible.Count)) return;
-            string picked = visible.Count > 0 ? DialogueLibrary.Clean(visible[index].Text) : "(go on)";
+            string picked = visible.Count > 0 ? conversation.ChoiceWording(visible[index]).Text : "(go on)";
             int before = conversation.Path.Count;
             conversation.Choose(index);
             string went = string.Join(" > ", conversation.Path.GetRange(before, conversation.Path.Count - before));
@@ -127,13 +127,18 @@ namespace DreamForge.Interaction
             }
             var node = conversation.Current;
             var visible = conversation.VisibleChoices;
-            string text = DialogueLibrary.Clean(node.Text);
+            string text = conversation.Line.Text;
             var view = mouse != null ? mouse.ViewRect() : new Rect(0, 0, Screen.width, Screen.height);
             float pad = 10, line = nameStyle.fontSize + 10, w = view.width - 2 * pad, iw = w - 2 * pad;
             float textH = text.Length > 0 ? textStyle.CalcHeight(new GUIContent(text), iw) : 0;
             var labels = new List<string>();
             if (visible.Count == 0) labels.Add(node.End || !HasNext(node) ? "End   (Space)" : "Continue   (Space)");
-            else for (int i = 0; i < visible.Count; i++) labels.Add($"{i + 1}. {DialogueLibrary.Clean(visible[i].Text)}");
+            else for (int i = 0; i < visible.Count; i++)
+            {
+                // a wording picked for a party member's class or race is said by that member
+                var wording = conversation.ChoiceWording(visible[i]);
+                labels.Add($"{i + 1}. {(wording.SaidBy != null ? wording.SaidBy + ": " : "")}{wording.Text}");
+            }
             var heights = labels.ConvertAll(l => Mathf.Max(choiceStyle.fontSize + 14, choiceStyle.CalcHeight(new GUIContent(l), iw)));
             float h = pad + line + textH + pad + pad;
             foreach (var bh in heights) h += bh + 4;

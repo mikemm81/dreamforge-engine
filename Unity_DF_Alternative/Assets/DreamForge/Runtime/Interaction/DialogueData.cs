@@ -15,6 +15,33 @@ namespace DreamForge.Interaction
         public bool Negate;
     }
 
+    /// <summary>
+    /// One wording of a line or choice ("variants": {"test", "text"}). The test is a class ("ranger") or a race
+    /// ("dwarf"), or "anyone"; the first wording whose test some party member passes is used, and that member
+    /// says it.
+    /// </summary>
+    public sealed class DialogueVariant
+    {
+        public string Test;
+        public string Text;
+
+        internal static void Read(Dictionary<string, object> o, List<DialogueVariant> into)
+        {
+            foreach (var ve in MiniJson.List(o, "variants"))
+            {
+                var vo = MiniJson.Obj(ve);
+                if (vo != null) into.Add(new DialogueVariant { Test = MiniJson.Str(vo, "test"), Text = MiniJson.Str(vo, "text") ?? "" });
+            }
+        }
+    }
+
+    /// <summary>A line as it will be shown: the wording picked for this party, and who says it (null = as the node says).</summary>
+    public struct DialogueWording
+    {
+        public string Text;
+        public string SaidBy;
+    }
+
     /// <summary>One choice: its text and the id of the node it leads to (null = end).</summary>
     public sealed class DialogueChoice
     {
@@ -24,6 +51,8 @@ namespace DreamForge.Interaction
         public DialogueCondition Condition;
         /// <summary>The "(Leave)" choice the extractor adds to every menu.</summary>
         public bool Leave;
+        /// <summary>Other wordings ("variants"), picked by which party member passes a test.</summary>
+        public readonly List<DialogueVariant> Variants = new List<DialogueVariant>();
         /// <summary>Empty text: an automatic step, taken without asking the player.</summary>
         public bool IsAutomatic => string.IsNullOrEmpty(Text);
     }
@@ -52,6 +81,8 @@ namespace DreamForge.Interaction
         public bool End;
         public readonly List<DialogueChoice> Choices = new List<DialogueChoice>();
         public readonly List<DialogueAction> Actions = new List<DialogueAction>();
+        /// <summary>Other wordings of the line (party remarks), as for choices.</summary>
+        public readonly List<DialogueVariant> Variants = new List<DialogueVariant>();
     }
 
     /// <summary>One conversation in dialogue.json: {"id", "speaker", "nodes": [...]}.</summary>
@@ -86,6 +117,8 @@ namespace DreamForge.Interaction
     ///   conversation: "npc_type" (which NPC it belongs to), "start" (first node id)
     ///   node: "speaker" (who says the line), "menu" (the player picks), "end", "actions"
     ///   choice: "condition_data" (flag or item test), "leave"; text "" means an automatic step
+    ///   node and choice: "variants" (wordings picked by a party member's class or race)
+    ///   text: "[plural|singular]", picked by party size
     ///
     /// Which conversation an NPC gets: the one whose "npc_type" (or "npc") is the NPC's type number, otherwise
     /// the one whose "speaker" is the NPC type's name (NPCS.DAT), ignoring case.
@@ -161,8 +194,10 @@ namespace DreamForge.Interaction
                         Flag = int.TryParse(MiniJson.Str(cd, "flag"), out int f) ? f : -1,
                         Item = int.TryParse(MiniJson.Str(cd, "item"), out int it) ? it : -1,
                     };
+                DialogueVariant.Read(co, c.Variants);
                 node.Choices.Add(c);
             }
+            DialogueVariant.Read(no, node.Variants);
             foreach (var ae in MiniJson.List(no, "actions"))
             {
                 var ao = MiniJson.Obj(ae);
@@ -187,11 +222,12 @@ namespace DreamForge.Interaction
         }
 
         /// <summary>
-        /// A line as shown: "[plural|singular]" becomes the first form (the README: use it unless only one party
-        /// member is able), and runs of spaces are kept as they are.
+        /// A line as shown: "[plural|singular]" becomes the plural form, or the singular when
+        /// <paramref name="plural"/> is false (the extractor's README: use the first form unless only one party
+        /// member is able; the engine takes "able" as "in the party", INFERRED). Trimmed.
         /// </summary>
-        public static string Clean(string text) =>
-            text == null ? "" : Regex.Replace(text, @"\[([^\[\]|]*)\|[^\[\]]*\]", "$1").Trim();
+        public static string Clean(string text, bool plural = true) =>
+            text == null ? "" : Regex.Replace(text, @"\[([^\[\]|]*)\|([^\[\]]*)\]", plural ? "$1" : "$2").Trim();
     }
 
     /// <summary>
@@ -208,6 +244,10 @@ namespace DreamForge.Interaction
         bool Flag(int flag);
         void SetFlag(int flag, bool on);
         bool HasItem(int item);
+        /// <summary>How many characters are in the party (for "[plural|singular]").</summary>
+        int PartySize { get; }
+        /// <summary>The name of the first party member who passes a variant test (a class or race), or null.</summary>
+        string Passes(string test);
         void GiveItem(int item);
         void TakeItem(int item);
         /// <summary>Called for actions the engine can't do yet (recruit, music, ...), to report them.</summary>
@@ -267,6 +307,8 @@ namespace DreamForge.Interaction
             get
             {
                 string s = Current?.Speaker;
+                string member = Line.SaidBy;
+                if (member != null) return member;   // a variant picked a party member to say it
                 if (string.IsNullOrEmpty(s) || s == "npc" || s.StartsWith("portrait ")) return Dialogue.Speaker;
                 if (s == "party") return "Party";
                 return s;
@@ -291,6 +333,28 @@ namespace DreamForge.Interaction
         }
 
         public void End() => Current = null;
+
+        /// <summary>The current line as shown to this party (wording, plural form, who says it).</summary>
+        public DialogueWording Line => Current == null ? default : Word(Current.Text, Current.Variants);
+
+        /// <summary>A choice as shown to this party.</summary>
+        public DialogueWording ChoiceWording(DialogueChoice c) => Word(c.Text, c.Variants);
+
+        /// <summary>
+        /// Picks the wording: the first variant whose test a party member passes ("anyone" always passes and
+        /// names nobody); without variants, the text itself. Then "[plural|singular]" by party size.
+        /// </summary>
+        DialogueWording Word(string text, List<DialogueVariant> variants)
+        {
+            string saidBy = null;
+            foreach (var v in variants)
+            {
+                if (string.Equals(v.Test, "anyone", StringComparison.OrdinalIgnoreCase)) { text = v.Text; break; }
+                string who = world.Passes(v.Test);
+                if (who != null) { text = v.Text; saidBy = who; break; }
+            }
+            return new DialogueWording { Text = DialogueLibrary.Clean(text, world.PartySize != 1), SaidBy = saidBy };
+        }
 
         bool Holds(DialogueCondition c)
         {
@@ -326,7 +390,7 @@ namespace DreamForge.Interaction
                 if (n == null) return;
                 Path.Add(n.Id);
                 foreach (var a in n.Actions) Run(a);
-                bool hasLine = DialogueLibrary.Clean(n.Text).Length > 0;
+                bool hasLine = Line.Text.Length > 0;
                 if (hasLine || VisibleChoices.Count > 0) return;            // something to show
                 if (n.End || n.Choices.Count == 0) { Current = null; return; }   // nothing to show and nowhere to go
                 string next = AutomaticNext(n, out bool found);

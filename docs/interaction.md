@@ -23,11 +23,18 @@ While a conversation is open, walking, the mouse zones and the party keys (1–4
 
 ## The data files
 
-The JSON files are made by an extractor from your own copy of the game. They hold game text: **they live outside the repository and must never be committed.** Name their folder in `data-path.txt`:
+The JSON files are made by an extractor from your own copy of the game. They hold game text: **they must never be committed.**
 
-```
-menzo.extracted = /path/to/extracted
-```
+**Where the engine looks:**
+1. The folder named in `data-path.txt`, if there is one:
+
+   ```
+   menzo.extracted = /path/to/extracted
+   ```
+
+2. Otherwise the project's own copy, `Unity_DF_Alternative/ExtractedData/<game>/`.
+   - Copy `items.json` and `dialogue.json` there (the README too, for reference).
+   - The folder is gitignored and outside `Assets`, so Unity doesn't import it and git doesn't see it.
 
 | File | Shape |
 |---|---|
@@ -63,21 +70,21 @@ A conversation starts at `start`, or at its first node. A choice's `next` names 
 | `condition_data` | `flag_set`, `flag_clear`, `has_item`, `negate`. The first automatic choice whose test holds is taken. A menu shows only the choices whose test holds. |
 | `menu`, `end` | `menu`: the player picks. `end`: the conversation is over after this node. |
 | node `speaker` | `npc` or `portrait N`: the conversation's speaker. *Assumed for `portrait N`*: the character speaking with face N, which isn't drawn yet. `party`: "Party". Anything else is shown as written. |
-| `[plural\|singular]` | The first form is shown. |
+| `variants` | On lines and choices: the first wording whose test (a class such as `ranger`, a race such as `dwarf`, or `anyone`) a party member passes. That member says it: their name replaces the speaker, or prefixes the choice. A multiclass character passes for each of their classes. Classes and races come from the loaded save. |
+| `[plural\|singular]` | The plural form, or the singular when the party has one member. *Inferred*: the README says "unless only one party member is able", which the engine takes as "is in the party". |
 | `actions` | `set_flag`, `clear_flag`, `toggle_flag`: change a plot flag. `give_item`: adds the item to the inventory list. `take_item`: removes it if carried. Other actions (`recruit`, `npc_leaves`, `music`, `cinematic`, `drop_item`) are not done yet: the on-screen log says "(not done yet: …)". |
 
 **Not done yet:**
 - **Plot flags:** NOT FROM DATA where the game keeps them. They live for the Play session only: they start clear and aren't saved.
 - **Item counts:** `has_item` checks whether one is carried, not how many. Tests on item 65535 ("party has 4 x GEM") never hold.
-- **Not read:**
-  - `variants`: wording per class or race; the "anyone" text is shown.
-  - `speech`: the voice.
-  - `dialogue_screen`.
+- **Not read:** `speech` (the voice) and `dialogue_screen`.
+- **Variant tests on stats and sex:** the README lists alignment, sex and stats (17+ or below 10) as possible tests, but the extracted file only uses classes, races and `anyone`. Only those three are handled.
 
 **Checked:**
 - **Random runs:** all 31 extracted conversations, 200 runs each with random flags and choices. Every run ended, none looped, and the longest took 21 steps.
 - **In Play, level 1:** looking at the innkeeper names him. Both T and the talk cursor start his conversation. It steps through its flag tests to the party's line and ends.
-- **A choice menu:** the captain of the guards' menu shows its choices with "(Leave)", and picking one follows its branch.
+- **A choice menu:** the captain of the guards' menu shows its choices with "(Leave)", and picking one follows its branch. With the quick-start party, the choice's wording is Dulcineao's (an elf fighter/mage), with "our" for two members.
+- **Conversation 20 (the Rizzen key guard):** shows his line, then ends on Continue.
 - **Items:** a dropped scimitar was named, examined and picked up with E.
 
 ## Scripts
