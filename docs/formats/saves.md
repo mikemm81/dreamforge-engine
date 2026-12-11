@@ -135,6 +135,7 @@ An `s16` count, then all positions, then all records:
 | Offset | Type | Field |
 |---|---|---|
 | +0, +2, +4 | `u16` ×3 | angle (as for NPCs), cell, type |
+| +6 | `u16` | animation frame *(likely)*: 0 when built, 1 on level 0's objects 121–132 after the game had run a moment |
 | +12 | `u16` | 0x10 on level 1's two type-2 objects, 0 on everything else; types 0, 1 and 2 have identical `INIT` records *(unknown)* |
 | +18 | `u16` | height: 0xD4 less the `INIT` stacking heights (+7) of the objects listed **before** it at exactly the same spot. All 8 stacked objects on level 1 fit (for example, an object on a type-1 object, stacking height 76, has 0xD4 − 76 = 0x88) |
 | +32 | `u16` | 0x40, or 0 for types whose `INIT` height offset (+8) is 0. The 20 types with offset 191 haven't been seen |
@@ -154,7 +155,19 @@ The checks:
 - **Against data.** It builds all 56 levels of M. For level 1 and level 0 it gives the size of every section of the game's own files. The items and triggers are identical, and so are level 0's objects. Every other difference is run-time state: seen bits, the automap, used records and doors, frames and tick counts, NPCs that walked, and level 1's +12. The check is `SaveFolderChecks.FreshLevel`.
 - **In the game.** A copy of the quick start (no level files) was given a built `LEV000.DAT` with one helm (type 163) added to its floor at (30.5, 15.6). The party stood at the inn door. Walking out took it to level 0 at (30.5, 14.5), and the helm lay ahead. The game's next quick save had a `LEV000.DAT` whose cell records, objects, items (with the helm) and triggers were byte-identical to the built file. The header and automap differed only where the party had looked, and the NPCs only in frames, tick counts and the 0x02 flag bit above.
 
-The remake now uses this when it saves a level whose items changed and the save it started from has no file for that level (`ProgressSave`, through `LevelLoader.FreshSavedLevel`). Checked in Play: an item taken from level 0 of a remake save based on the shipped quick start gave a `LEV000.DAT` one item short (29,900 bytes). That file wasn't loaded in the game itself; the hand-built one above was.
+The remake now uses this when it saves a level whose items changed and the save it started from has no file for that level (`ProgressSave`, through `LevelLoader.FreshSavedLevel`). 
+
+**Checked from Play, then in the game.** The remake started from the shipped quick start, which has no level files.
+1. The party took the inn door's exit to level 0.
+2. E (`UseFacing`) picked up the nearest item: type 115 at (32.375, 14.375), list index 8.
+3. The item was dropped half a cell ahead, at (31.7, 14.875).
+4. Saving (F5's `Save`) wrote `LEV000.DAT`: 27 items, without the picked-up entry and with the dropped one at the end, in 29,952 bytes (one item fewer, one more).
+
+That save folder was copied to a slot of the sandboxed game and loaded from the Load screen. The game started on level 0, and its next quick save had:
+- the same 27 items in the same order; the item section, cell records and triggers were byte-identical
+- objects that differed only at +6 on objects 121–132 (0 → 1, an animation frame *(likely)*)
+- NPCs, header and automap that differed in the run-time fields described above
+- the party position snapped from (31.7, 14.375) to the cell centre (31.5, 14.5)
 
 #### Items carried *(checked in the game)*
 
