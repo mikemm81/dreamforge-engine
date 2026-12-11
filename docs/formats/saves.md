@@ -154,7 +154,7 @@ On a copy of a save (black-box), the party was put on level 4 by a gnoll and fou
 | flags (+14) | 0x10000000 | 0x10000800 |
 | frame (+6) | 2 or 0 | 0 |
 
-A dead NPC stays in the list, in its place, where it died: the two that came over had moved, their positions and cell (+2) changed and their angle kept. Loading that save and quick-saving again left the three records as they were.
+A dead NPC stays in the list, in its place, where it died: the two that came over had moved, their positions and cell (+2) changed and their angle kept (in a second fight, recorded in DOSBox-X, the same three turned on the way: see [lab.md](../lab.md#status-2026-12-11)). Loading that save and quick-saving again left the three records as they were.
 
 The remake (`LevelSave.Npcs`, `LevelSave.SetNpcDead`, `ProgressSave`):
 - **Reads:** each NPC's place, facing, killed (flag 0x800 or state 3) and gone (flag 0x02000000). Dead and gone NPCs aren't drawn, can't be talked to and don't block the way.

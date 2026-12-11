@@ -68,7 +68,17 @@ Tables are found from their contents, not from fixed addresses. The search runs 
 - **Copies:** each run plays a fresh copy, and the real game folder is only used for the CD image, which is read-only.
 - **The recorder:** it reads the memory file live and stops itself when DOSBox-X closes.
   - At the title screen it finds one `chars` table: the game's 8 built-in characters (Drizzt among them), in the `SAVE.DAT` layout.
-  - Neither the NPC table nor the party has been seen in memory yet. That needs a loaded save: the first session below.
+  - **Session 0 (`kill`), played by hand.** With slot 10 loaded, the recorder found both tables, checked against the save files:
+    - **NPCs:** a 32-record `npc` table at guest RAM 0x2484D0. That is the address the level file gives for NPC records (0x2084D0, [saves.md](formats/saves.md#npcs-checked-against-data-and-in-the-game)) plus 0x40000, so a program address *a* sits at guest RAM *a* + 0x40000.
+      - Record *i* is record *i* of `SAVE10\LEV004.DAT`. 29 of the 32 were byte-equal apart from frame and ticks (+6 to +13).
+      - The other 3 were the monsters that came at the party; they had already moved or changed state when the search ran, up to 3 s after the load.
+    - **Party:** a 4-record `chars` table at 0x24BCE8 (program address 0x20BCE8). It is byte-equal to the 4 party slots of `SAVE10\SAVE.DAT`: two empty, then the fighter and the cleric.
+  - **The kill** looks as it did in plain DOSBox. The same two gnolls (records 6, 7) and bugbear (21) came at the party and died, each ending with state 3, flag 0x800, frame 0 and hit points −7, −1 and −1.
+    - One difference: they turned on the way (angles 90 → 270, 90 → 180, 180 → 90). In the first test the angle stayed the same, so it isn't fixed on a kill.
+    - No quick save was made (S wasn't pressed), so there's no file to compare. The recording shows the same bytes.
+  - **Also seen *(not yet read closely)*:**
+    - The monsters' state took values 1 and 4 during the fight as well as 0, 2 and 3.
+    - The cleric's hit points went from 20 to 14, and the fighter's from 17 to 0 by the end of the fight.
 - **Video:** `DX-CAPTURE /V` records the whole run. The game runs as two programs, so there are two files (`code_000.avi`, which is short, then `code_001.avi`).
 - **Intro:** the opening movie can't be skipped (Esc only skips the first title screens). It takes about 2–3 minutes before the title menu.
 
