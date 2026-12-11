@@ -55,7 +55,7 @@ The JSON files are made by an extractor from your own copy of the game. They hol
 - **The examine card** shows every field except `id`, `name` and `category`. It hides these fields, which describe pictures or provenance: `category_source`, `kind`, `inventory_icon`, `shape_base`, `views`, `container`.
 - **Damage** objects `{dice, sides, bonus}` show as `1d8+1`.
 - **Item text:** a `text` or `description` field is shown at the bottom.
-- **Written descriptions:** if there is none, the text comes from `item_descriptions.jsonl` in the same folder as `items.json` (`ExtractedData/menzo/`, gitignored). One JSON object per line; `source_name` (else `item`) is matched to the item's name in `items.json`, ignoring case, and `description` is shown. Items with no line show just the card. To update, overwrite the file (e.g. copy `~/ai/output/dreamforge/items_v2.jsonl` over it) and re-enter Play mode; the console logs `[ITEMS] n items got a written description`. Items that share a name (e.g. two Piwafwi Cloak records) share a description.
+- **Written descriptions:** if there is none, the text comes from `item_descriptions.jsonl` in the same folder as `items.json` (`ExtractedData/menzo/`, gitignored). One JSON object per line; a line's `id` is matched to the item's id in `items.json`; a line with no match by id falls back to `source_name` (else `item`) against the item's name, ignoring case. `description` is shown. Items with no line show just the card. To update, overwrite the file (e.g. copy `~/ai/output/dreamforge/items_v2.jsonl` over it) and re-enter Play mode; the console logs `[ITEMS] n items got a written description`. Items that share a name share a description only when the file has no line for their own id.
 
 ### Conversations
 
