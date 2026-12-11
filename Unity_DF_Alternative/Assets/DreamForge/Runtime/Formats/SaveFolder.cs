@@ -94,6 +94,32 @@ namespace DreamForge.Formats
         public override string ToString() => $"type {Type} at ({GridX:0.####}, {GridY:0.####})";
     }
 
+    /// <summary>An NPC as a save's LEVnnn.DAT holds it (docs/formats/saves.md, "NPCs"), in spawn order.</summary>
+    public struct SavedNpc
+    {
+        public int Index, Type;
+        /// <summary>16.16 fixed point, grid units.</summary>
+        public int X, Y;
+        /// <summary>Degrees; the spawn's facing f is stored as (360 - 45 f) % 360.</summary>
+        public int Angle;
+        /// <summary>Word at +36: 0 idle, 2 fighting, 3 dead (seen in the game).</summary>
+        public int State;
+        /// <summary>Word at +38 (s16): hit points; 0 or less after a kill (seen down to -3).</summary>
+        public int HitPoints;
+        /// <summary>u32 at +14: the type's flags plus the game's own bits.</summary>
+        public uint Flags;
+        public double GridX => X / 65536.0;
+        public double GridY => Y / 65536.0;
+        /// <summary>The spawn facing (0-7) nearest the angle.</summary>
+        public int Facing => ((int)Math.Round((360 - Angle) / 45.0) % 8 + 8) % 8;
+        /// <summary>Killed: the game sets flag 0x800 and state 3 when an NPC dies (seen in the game).</summary>
+        public bool Dead => (Flags & LevelSave.NpcDeadFlag) != 0 || State == LevelSave.NpcDeadState;
+        /// <summary>Not in the level: the game sets flag 0x02000000 on load for an NPC with no hit points that
+        /// wasn't killed, and from plot state for some (the innkeeper of level 1 after flag 69).</summary>
+        public bool Gone => (Flags & LevelSave.NpcGoneFlag) != 0;
+        public override string ToString() => $"NPC {Index} type {Type} at ({GridX:0.####}, {GridY:0.####}) angle {Angle} state {State} hp {HitPoints} flags {Flags:x8}";
+    }
+
     /// <summary>A save's LEVnnn.DAT as bytes: a whole level record (docs/formats/levels.md) with run-time state.</summary>
     public sealed class LevelSave
     {
@@ -211,13 +237,16 @@ namespace DreamForge.Formats
         /// <summary>
         /// Builds the file the game would write for level <paramref name="number"/> straight after loading it from
         /// LEVELS.DAT (M only): <paramref name="raw"/> is the level's LEVELS.DAT entry, prefix included. Spawns become
-        /// live NPCs, objects and items; nothing is marked as seen. Run-time fields the game fills in later
-        /// (animation frames, timers, the NPCs' wandering counters) are left at 0, as the game itself has them in
-        /// some of its saves. <paramref name="npcTypes"/> gives each NPC its starting flags and
-        /// <paramref name="objectTypes"/> the stacking heights; both may be null (flags 0, nothing stacks).
+        /// live NPCs, objects and items; nothing is marked as seen. Each fighting NPC gets hit points rolled the way
+        /// the game's own fresh files look (see <see cref="RollHitPoints"/>): with 0 the game removes the NPC on load.
+        /// Other run-time fields the game fills in later (animation frames, timers, the NPCs' wandering counters)
+        /// are left at 0, as the game itself has them in some of its saves. <paramref name="npcTypes"/> gives each
+        /// NPC its starting flags and hit dice and <paramref name="objectTypes"/> the stacking heights; both may be
+        /// null (flags 0, no hit points, nothing stacks). <paramref name="rng"/> rolls the hit points.
         /// </summary>
-        public static LevelSave FromLevel(int number, byte[] raw, NpcTypes npcTypes, IReadOnlyList<ObjectType> objectTypes)
+        public static LevelSave FromLevel(int number, byte[] raw, NpcTypes npcTypes, IReadOnlyList<ObjectType> objectTypes, Random rng = null)
         {
+            rng = rng ?? new Random();
             int h0 = PrefixSize;
             if (raw.Length < h0 + HeaderSize) throw new InvalidDataException($"level {number}: {raw.Length} bytes is too short");
             int w = BitConverter.ToInt16(raw, h0 + WidthAt), h = BitConverter.ToInt16(raw, h0 + 3);
@@ -281,8 +310,10 @@ namespace DreamForge.Formats
                 PutPosition(pos, 16 * i, s, NpcRecordAddressBase + (uint)(NpcRecordSize * i), NpcTypeAddressBase + (uint)(NpcTypes.RecordSize * s.Type));
                 int r = NpcRecordSize * i;
                 PutRecordStart(rec, r, s, w);
-                Put32(rec, r + NpcFlagsAt, (int)(npcTypes?[s.Type]?.Flags ?? 0));
+                var type = npcTypes?[s.Type];
+                Put32(rec, r + NpcFlagsAt, (int)(type?.Flags ?? 0));
                 Put16(rec, r + UnknownWordAt, NpcHeight);
+                Put16(rec, r + NpcHitPointsAt, RollHitPoints(type, rng));
                 for (int k = 0; k < NpcTargetsLength; k++) rec[r + NpcTargetsAt + k] = 0xFF;
             }
             o.Write(pos, 0, pos.Length);
@@ -346,6 +377,68 @@ namespace DreamForge.Formats
             o.WriteByte((byte)at.Count);
             o.WriteByte((byte)(at.Count >> 8));
             foreach (int q in at) o.Write(raw, q, CellRecordSize);
+        }
+
+        // ---- NPC state (docs/formats/saves.md, "NPCs") ----
+
+        public const int NpcAngleAt = 0, NpcCellAt = 2, NpcTypeAt = 4, NpcFrameAt = 6, NpcStateAt = 36, NpcHitPointsAt = 38;
+        public const int NpcDeadState = 3;
+        public const uint NpcDeadFlag = 0x00000800, NpcGoneFlag = 0x02000000;
+
+        public int NpcCount => BitConverter.ToInt16(Bytes, Header(NpcCountAt));
+        int NpcRecord(int i) => Offset(NpcSection) + 16 * NpcCount + NpcRecordSize * i;
+
+        /// <summary>Every NPC of the level, in spawn order (the game keeps dead ones in the list).</summary>
+        public List<SavedNpc> Npcs()
+        {
+            int n = NpcCount, s = Offset(NpcSection);
+            if (n < 0 || SectionSize(NpcSection) != n * (16 + NpcRecordSize))
+                throw new InvalidDataException($"LEV{Number:000}.DAT: NPC section is {SectionSize(NpcSection)} bytes for {n} NPCs");
+            var list = new List<SavedNpc>(n);
+            for (int i = 0; i < n; i++)
+            {
+                int r = NpcRecord(i);
+                list.Add(new SavedNpc
+                {
+                    Index = i,
+                    X = BitConverter.ToInt32(Bytes, s + 16 * i),
+                    Y = BitConverter.ToInt32(Bytes, s + 16 * i + 4),
+                    Angle = BitConverter.ToInt16(Bytes, r + NpcAngleAt),
+                    Type = BitConverter.ToInt16(Bytes, r + NpcTypeAt),
+                    State = BitConverter.ToInt16(Bytes, r + NpcStateAt),
+                    HitPoints = BitConverter.ToInt16(Bytes, r + NpcHitPointsAt),
+                    Flags = BitConverter.ToUInt32(Bytes, r + NpcFlagsAt),
+                });
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Marks NPC <paramref name="i"/> killed the way the game stores a kill: state 3, frame 0, flag 0x800, and
+        /// hit points 0 unless already 0 or less. Its position, angle and cell stay as they were.
+        /// </summary>
+        public void SetNpcDead(int i)
+        {
+            if (i < 0 || i >= NpcCount) throw new ArgumentOutOfRangeException(nameof(i));
+            int r = NpcRecord(i);
+            Put16(Bytes, r + NpcStateAt, NpcDeadState);
+            Put16(Bytes, r + NpcFrameAt, 0);
+            Put32(Bytes, r + NpcFlagsAt, (int)(BitConverter.ToUInt32(Bytes, r + NpcFlagsAt) | NpcDeadFlag));
+            if (BitConverter.ToInt16(Bytes, r + NpcHitPointsAt) > 0) Put16(Bytes, r + NpcHitPointsAt, 0);
+        }
+
+        /// <summary>
+        /// Hit points for a new NPC. GUESSED from the game's own fresh files (levels 4 and 18: 80 NPCs of five
+        /// types): every value is even and lies within 2 x (hit dice)d8, with means close to it, so 2 x (hit dice)d8
+        /// is rolled. Types with no hit dice and the 0x80000000 types (the "T/F" talk-or-fight ones and others) had
+        /// 0 and get 0.
+        /// </summary>
+        public static int RollHitPoints(NpcType type, Random rng)
+        {
+            if (type == null || type.HitDice <= 0 || (type.Flags & 0x80000000u) != 0) return 0;
+            int hp = 0;
+            for (int d = 0; d < type.HitDice; d++) hp += 1 + rng.Next(8);
+            return 2 * hp;
         }
 
         // ---- doors (docs/formats/saves.md, "Cell records") ----

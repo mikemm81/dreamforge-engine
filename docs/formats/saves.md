@@ -117,24 +117,51 @@ All positions, then all records, with no count (the header's NPC count is used):
 
 | Offset | Type | Field |
 |---|---|---|
-| +0 | `u16` | angle in degrees: (360 − 45 × spawn facing) mod 360 for an NPC that hasn't moved (facings 0–4 and 6 seen) |
-| +2 | `u16` | cell: *y* × width + *x* |
+| +0 | `u16` | angle in degrees: (360 − 45 × spawn facing) mod 360 for an NPC that hasn't moved (facings 0–4 and 6 seen); the game keeps it up to date as NPCs turn |
+| +2 | `u16` | cell: *y* × width + *x*, kept in step with the position when an NPC moves |
 | +4 | `s16` | type (`NPCS.DAT`) |
-| +6 | `u16` | animation frame *(likely)*: 0–6, changes from save to save |
-| +8 | `u16` | a running tick count *(likely)*: grows between saves, near-equal for NPCs of one level |
-| +14 | `u32` | flags: starts as the type's "flags given to new NPCs" (`NPCS.DAT` 0x48) |
+| +6 | `u16` | animation frame *(likely)*: 0–6, changes from save to save; 0 after a kill |
+| +8 | `u16` | a running tick count *(likely)*: grows between saves, near-equal for NPCs of one level; a killed NPC's stops |
+| +14 | `u32` | flags: starts as the type's "flags given to new NPCs" (`NPCS.DAT` 0x48); bits below |
 | +18 | `u16` | 0xD4 for every NPC (a height? *unknown*) |
-| +36, +38 | `s16` ×2 | 0 in fresh levels; +38 held even numbers 4–26 on most drow fighters of level 0, and −5 and −6 on the two that were walking *(unknown)* |
+| +36 | `s16` | state: 0 idle, 2 fighting the party, 3 dead *(seen in the game)* |
+| +38 | `s16` | hit points: rolled when the game first reads the level, 0 or less once killed (0, −1 and −3 seen) |
 | +40 | 6 bytes | 0xFF ×6 |
 
-Bits seen in the flags' top byte:
-- **0x20:** drow fighter.
-- **0x40:** walking human.
-- **0x08:** innkeeper and captain.
-- **0x10:** a drow fighter that was walking.
-- **0x02:** set by the game when it loads the level, from the plot state *(likely)*:
-  - The innkeeper had it when flag 69 was set, and he wasn't behind the bar.
-  - All drow fighters on level 0 got it when the party walked there from the quick start.
+Bits seen in the flags (as a `u32`):
+- **0x20000000:** a fighting type, idle (drow fighters, gnolls, bugbears and the other monsters start with it).
+- **0x10000000:** replaces 0x20000000 once the NPC has noticed the party (the gnolls and the bugbear that came at it).
+- **0x40000000:** walking human.
+- **0x08000000:** innkeeper, captain and the other talking types.
+- **0x80000000:** the "T/F" types, the level-4 innkeeper and other scripted ones.
+- **0x00000800:** killed *(seen in the game)*. Set together with state 3.
+- **0x02000000:** not in the level. The game sets it when it loads the level *(seen in the game)*:
+  - on every NPC whose hit points are 0 or less and which wasn't killed (two gnolls given 0 and −5 in a test copy were gone, and only the bugbear behind them attacked);
+  - from the plot state for some: the innkeeper of level 1 had it when flag 69 was set, and he wasn't behind the bar. The level-4 innkeeper had it in the game's own fresh file.
+
+  The remake's first fresh files wrote 0 hit points, so the game set this bit on every monster of a level they built (all drow fighters of level 0, all hook horrors of level 18) and those monsters weren't there. That's fixed: fresh files now roll hit points (below).
+
+**Hit points of a new NPC** *(guessed from data)*: in the game's own fresh files of levels 4 and 18 (80 monsters of five types) every value is even and lies within 2 × (hit dice)d8, with means close to that (gnolls, 2 dice: 10–32; bugbears and derro, 3: 8–44; hook horrors, 5: 24–58). Types with no hit dice, and the 0x80000000 types, had 0. `LevelSave.RollHitPoints` rolls that.
+
+##### Killed and moved NPCs *(seen in the game)*
+
+On a copy of a save (black-box), the party was put on level 4 by a gnoll and fought: the fighter's and the cleric's weapons were each clicked, then the gnoll. Quick saves before and after the fight differed only in the NPC records and in seen bits (the item and object sections were unchanged: nothing was dropped). Two gnolls and a bugbear had died:
+
+| | before | after |
+|---|---|---|
+| state (+36) | 2 (the one fighting) or 0 | 3 |
+| hit points (+38) | 18, 26, 32 | 0, −3, −1 |
+| flags (+14) | 0x10000000 | 0x10000800 |
+| frame (+6) | 2 or 0 | 0 |
+
+A dead NPC stays in the list, in its place, where it died: the two that came over had moved, their positions and cell (+2) changed and their angle kept. Loading that save and quick-saving again left the three records as they were.
+
+The remake (`LevelSave.Npcs`, `LevelSave.SetNpcDead`, `ProgressSave`):
+- **Reads:** each NPC's place, facing, killed (flag 0x800 or state 3) and gone (flag 0x02000000). Dead and gone NPCs aren't drawn, can't be talked to and don't block the way.
+- **Writes a kill** as the game does: state 3, frame 0, flag 0x800, hit points 0 if they were above. There is no combat in the remake yet; `LevelPlay.Kill` is what it will call.
+- **Game → remake:** the game's after-fight save, given to the remake, drew 28 NPCs, leaving out the three killed and the gone innkeeper, with the others where the game had them.
+- **Remake → game:** in that Play, `Kill` on gnoll 28 saved a level file 3 bytes different from the game's (+15, +36, +38 of that record). Loaded in the sandboxed game, the gnoll stayed dead: its record was byte-identical in the game's next quick save, while the gnolls and bugbear around it came at the party.
+- **Fresh files:** a remake-built `LEV004.DAT` with rolled hit points, loaded in the game with the party by the same gnoll: the gnoll attacked at once ("GNOLL SWINGS AND MISSES"), and the game's quick save had no 0x02 bit except on the level-4 innkeeper, as in its own fresh file.
 
 #### Objects *(checked against data and in the game)*
 
@@ -161,13 +188,13 @@ On level 0, all 133 objects of the user's quick save are exactly as these rules 
 `LevelSave.FromLevel` builds the file the game would write for a level straight after reading it from `LEVELS.DAT`. It sets out the parts in sequence, because the `LEVELS.DAT` prefix can't be trusted:
 - header (0x81A set to 1) and cells unchanged
 - cell records with the doors moved to the second set and every exit enabled, as the game does
-- NPCs, objects and items as above from the spawns, with frame, tick count and the +36/+38 words at 0
+- NPCs, objects and items as above from the spawns, with frame, tick count and state at 0, and hit points rolled for the fighting types
 - triggers unchanged
 - automap all unseen
 
 The checks:
 - **Against data.** It builds all 56 levels of M. For levels 0, 1 and 18 it gives the size of every section of the game's own fresh files, and the cell records, items and triggers are byte-identical (level 0's objects too). Every other difference is run-time state: seen bits, the automap, frames and tick counts, NPCs that walked, and level 1's object +12. The check is `SaveFolderChecks.FreshLevel`.
-- **In the game.** A copy of the quick start (no level files) was given a built `LEV000.DAT` with one helm (type 163) added to its floor at (30.5, 15.6). The party stood at the inn door. Walking out took it to level 0 at (30.5, 14.5), and the helm lay ahead. The game's next quick save had a `LEV000.DAT` whose cell records, objects, items (with the helm) and triggers were byte-identical to the built file. The header and automap differed only where the party had looked, and the NPCs only in frames, tick counts and the 0x02 flag bit above.
+- **In the game.** A copy of the quick start (no level files) was given a built `LEV000.DAT` with one helm (type 163) added to its floor at (30.5, 15.6). The party stood at the inn door. Walking out took it to level 0 at (30.5, 14.5), and the helm lay ahead. The game's next quick save had a `LEV000.DAT` whose cell records, objects, items (with the helm) and triggers were byte-identical to the built file. The header and automap differed only where the party had looked, and the NPCs only in frames, tick counts and the 0x02 flag bit above (set because that file had no hit points; see the NPC flags).
 
 The remake now uses this when it saves a level whose items changed and the save it started from has no file for that level (`ProgressSave`, through `LevelLoader.FreshSavedLevel`). 
 

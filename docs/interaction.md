@@ -87,8 +87,11 @@ The remake saves in the game's own save format, so a save can go from the DOS ga
   - each party member's 21 item slots (backpack, rings, hands, worn)
   - level, position and angle
   - each level file's item list
+  - door positions (open or closed)
+  - NPCs killed in the remake (there is no combat yet; `LevelPlay.Kill` is the entry point)
 
-  Everything else (spells, hit points, NPC state, the automap) is passed through as it was.
+  Everything else (spells, the party's hit points, where NPCs stand, the automap) is passed through as it was.
+- **What's read from a level file:** the floor items, open doors, and each NPC's place, facing, and whether it is dead or gone (dead and gone NPCs aren't drawn).
 - **When:** on every change (a flag, a pickup, a drop, a backpack move, a conversation item) and with **F5**. Only F5 and those changes record the party's position.
 - **Which save Play starts from:** the remake's own folder if there is one. Otherwise it's the game folder's SAVEnn (the party panel's save folder setting, or the first one found).
 - **To play a remake save in the DOS game:** copy the folder's files into one of the game's SAVEnn folders. `SAVE00` is the quick save (Shift+R); `SAVE01`–`SAVE10` are the Load screen's slots. A save made from someone else's is titled REMAKE SAVE.
@@ -113,7 +116,7 @@ The remake saves in the game's own save format, so a save can go from the DOS ga
 To save more state later (doors, levers, NPC positions), see the top comment of `ProgressSave.cs`.
 
 **Not done yet:**
-- **Level files for levels the save has never been on:** built from LEVELS.DAT when the remake saves such a level (formats/saves.md, "A level the game hasn't saved"). Items and door states are carried over from the remake; NPCs and objects are written as freshly spawned, and nothing is marked as seen on the automap.
+- **Level files for levels the save has never been on:** built from LEVELS.DAT when the remake saves such a level (formats/saves.md, "A level the game hasn't saved"). Items, door states and kills are carried over from the remake; NPCs (with hit points rolled as the game does) and objects are written as freshly spawned, and nothing is marked as seen on the automap.
 - **The item on the cursor and the shared list:** the game's cursor item is passed through unchanged, and the remake's shared list isn't written to the game's save. An item left there doesn't reach the DOS game.
 - **Item counts:** `has_item` checks whether one is carried, not how many. Tests on item 65535 ("party has 4 x GEM") never hold.
 - **Not read:** `speech` (the voice) and `dialogue_screen`.

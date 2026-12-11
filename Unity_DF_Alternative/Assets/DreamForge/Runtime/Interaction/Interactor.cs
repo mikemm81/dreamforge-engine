@@ -166,7 +166,7 @@ namespace DreamForge.Interaction
             float best = float.MaxValue;
             foreach (var n in loader.Play.Npcs)
             {
-                if (n.Sprite == null) continue;   // script characters with no body
+                if (n.Sprite == null || !n.Present) continue;   // script characters with no body; dead or gone
                 Vector2 d = n.Position - pos;
                 float dist = d.magnitude;
                 if (dist > talkReach || dist >= best) continue;

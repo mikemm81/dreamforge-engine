@@ -70,12 +70,21 @@ namespace DreamForge.World
         public WorldNpc Holder;
     }
 
-    /// <summary>An NPC at its spawn (drawn only; no behaviour yet).</summary>
+    /// <summary>An NPC at its spawn or saved place (drawn only; no behaviour yet).</summary>
     public sealed class WorldNpc
     {
+        /// <summary>Index in the level's NPC list (spawn order, which a save's LEVnnn.DAT keeps).</summary>
+        public int Index;
         public int Type;
         public Vector2 Position;
         public int Facing;
+        /// <summary>Killed (in the save it came from, or by <see cref="LevelPlay.Kill"/>): not drawn, not in the way.</summary>
+        public bool Dead;
+        /// <summary>Not in the level for another reason (the save's "gone" flag): not drawn, not in the way.</summary>
+        public bool Gone;
+        public bool Present => !Dead && !Gone;
+        /// <summary>Set by the loader: the NPC's invisible collider, removed when it dies.</summary>
+        public GameObject Blocker;
         /// <summary>Items spawned at this NPC's exact position: carried by it (documented).</summary>
         public readonly List<int> Carried = new List<int>();
         public GameObject Sprite;
@@ -152,7 +161,7 @@ namespace DreamForge.World
             this.itemTypes = itemTypes;
             foreach (var n in lv.NpcSpawns ?? Array.Empty<Spawn>())
             {
-                var w = new WorldNpc { Type = n.Type, Position = SpawnPosition(n), Facing = n.Facing };
+                var w = new WorldNpc { Index = npcs.Count, Type = n.Type, Position = SpawnPosition(n), Facing = n.Facing };
                 npcs.Add(w);
                 var key = (n.X * 65536 + n.XFraction, n.Y * 65536 + n.YFraction);
                 if (!npcAt.ContainsKey(key)) npcAt[key] = w;
@@ -378,6 +387,52 @@ namespace DreamForge.World
             foreach (var n in npcs) n.Carried.Clear();
             CarriedItems = 0;
             foreach (var (type, position) in saved) AddItem(type, position, -1);
+        }
+
+        /// <summary>
+        /// Puts the NPCs where a save's level file has them (place, facing, killed or gone), as the game reads them
+        /// instead of the spawns. Matched by index; an entry for another type is skipped (a level file that doesn't
+        /// fit). Items are matched to carriers at these places afterwards, so call it before <see cref="SetItems"/>
+        /// and before the level is built. Returns how many NPCs were set.
+        /// </summary>
+        public int SetNpcStates(IEnumerable<(int index, int type, Vector2 position, int facing, bool dead, bool gone)> saved)
+        {
+            int set = 0;
+            foreach (var s in saved)
+            {
+                if (s.index < 0 || s.index >= npcs.Count || npcs[s.index].Type != s.type) continue;
+                var n = npcs[s.index];
+                n.Position = s.position;
+                n.Facing = s.facing;
+                n.Dead = s.dead;
+                n.Gone = s.gone;
+                set++;
+            }
+            npcAt.Clear();
+            foreach (var n in npcs)
+            {
+                var key = (Fixed(n.Position.x), Fixed(n.Position.y));
+                if (!npcAt.ContainsKey(key)) npcAt[key] = n;
+            }
+            return set;
+        }
+
+        /// <summary>Raised when an NPC is killed (the save listens).</summary>
+        public event Action<WorldNpc> NpcKilled;
+
+        /// <summary>
+        /// Kills an NPC: it stops being drawn and saved progress records it the game's way. There is no combat
+        /// yet; this is what combat will call (and what tests call). Items it carries stay with it, as they did when
+        /// the party killed gnolls in the game (the item list didn't change).
+        /// </summary>
+        public void Kill(WorldNpc n)
+        {
+            if (n == null || n.Dead) return;
+            n.Dead = true;
+            if (n.Sprite != null) n.Sprite.SetActive(false);
+            if (n.Blocker != null) n.Blocker.SetActive(false);
+            Say($"NPC {n.Index} (type {n.Type}) killed");
+            NpcKilled?.Invoke(n);
         }
 
         public string ItemName(int type) => itemTypes != null ? itemTypes.Name(type).ToLowerInvariant() : $"item {type}";

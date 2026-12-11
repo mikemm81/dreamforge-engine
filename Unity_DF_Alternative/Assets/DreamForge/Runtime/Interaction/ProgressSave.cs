@@ -89,6 +89,18 @@ namespace DreamForge.Interaction
             }
             return all;
         }
+
+        /// <summary>The NPCs killed in every level played this session, by index.</summary>
+        Dictionary<int, List<int>> KilledNpcs()
+        {
+            var all = new Dictionary<int, List<int>>();
+            foreach (var kv in plays)
+            {
+                var dead = kv.Value.Npcs.Where(n => n.Dead).Select(n => n.Index).ToList();
+                if (dead.Count > 0) all[kv.Key] = dead;
+            }
+            return all;
+        }
         readonly List<PartySlots> oldParty = new List<PartySlots>();
         readonly HashSet<(int level, int spawn)> oldPickedUp = new HashSet<(int, int)>();
         readonly List<(int level, FloorItem item)> oldDropped = new List<(int, FloorItem)>();
@@ -257,6 +269,15 @@ namespace DreamForge.Interaction
                 foreach (var d in file.DoorPositions())
                     if (DoorIsOpen(d.Value)) { play.SavedDoorStates[new Vector2Int(d.Key.x, d.Key.y)] = true; open++; }
                 if (open > 0) Debug.Log($"[PROGRESS] level {level}: {open} door(s) open in the save's LEV{level:000}.DAT");
+                // NPCs: where the save has them, and which are dead or gone (before the items, which follow carriers)
+                try
+                {
+                    var npcs = file.Npcs();
+                    int set = play.SetNpcStates(npcs.Select(n => (n.Index, n.Type, new Vector2((float)n.GridX, (float)n.GridY), n.Facing, n.Dead, n.Gone)));
+                    Debug.Log($"[PROGRESS] level {level}: NPCs from the save's LEV{level:000}.DAT ({set} of {play.Npcs.Count}; " +
+                              $"{npcs.Count(n => n.Dead)} dead, {npcs.Count(n => n.Gone && !n.Dead)} gone)");
+                }
+                catch (InvalidDataException e) { Debug.LogWarning($"[PROGRESS] level {level}: NPCs left at their spawns: {e.Message}"); }
                 play.SetItems(file.FloorItems().Select(it => (it.Type, new Vector2((float)it.GridX, (float)it.GridY))));
                 Debug.Log($"[PROGRESS] level {level}: items from the save's LEV{level:000}.DAT ({file.ItemCount}, {play.CarriedItems} of them carried by NPCs)");
             }
@@ -276,6 +297,7 @@ namespace DreamForge.Interaction
                 Record(level, play);
                 Debug.Log($"[PROGRESS] level {level}: version 2 entries turned into an item list ({items.Count})");
             }
+            play.NpcKilled += _ => Save();
             play.ItemTaken += _ => Record(level, play);
             play.ItemDropped += _ => Record(level, play);
         }
@@ -298,9 +320,11 @@ namespace DreamForge.Interaction
         {
             if (Base == null) return Levels.Keys.ToList();
             var doorStates = DoorStates();
-            // a changed level (items, or a door that isn't closed) the base save has no file for gets the file the
-            // game would have written on arrival
-            var changed = Levels.Keys.Concat(doorStates.Where(kv => kv.Value.Values.Any(open => open)).Select(kv => kv.Key)).Distinct();
+            var killed = KilledNpcs();
+            // a changed level (items, a door that isn't closed, a kill) the base save has no file for gets the file
+            // the game would have written on arrival
+            var changed = Levels.Keys.Concat(doorStates.Where(kv => kv.Value.Values.Any(open => open)).Select(kv => kv.Key))
+                                     .Concat(killed.Keys).Distinct();
             foreach (int l in changed)
                 if (!Base.Levels.ContainsKey(l))
                     try { var fresh = FreshLevel?.Invoke(l); if (fresh != null) Base.Levels[l] = fresh; }
@@ -337,6 +361,14 @@ namespace DreamForge.Interaction
                             set[key] = d.Value ? LevelSave.DoorOpen : LevelSave.DoorClosed;
                     }
                     if (set.Count > 0) file.SetDoorPositions(set);
+                }
+            // kills: an NPC already dead in the file keeps its bytes (the game's own hit points and flags)
+            foreach (var kv in killed)
+                if (Base.Levels.TryGetValue(kv.Key, out var file))
+                {
+                    var stored = file.Npcs();
+                    foreach (int i in kv.Value)
+                        if (i < stored.Count && !stored[i].Dead) file.SetNpcDead(i);
                 }
             try
             {

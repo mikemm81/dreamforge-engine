@@ -674,9 +674,9 @@ namespace DreamForge.World
         /// A vertical capsule of <paramref name="radius"/> metres at grid position <paramref name="pos"/> that
         /// stops the player. It spans the level's full height, so the player can't step over it.
         /// </summary>
-        void AddBlocker(string name, Vector2 pos, float radius)
+        GameObject AddBlocker(string name, Vector2 pos, float radius)
         {
-            if (!spritesBlock || radius <= 0f) return;
+            if (!spritesBlock || radius <= 0f) return null;
             var go = new GameObject(name);
             go.transform.SetParent(blockersParent.transform, false);
             var at = LevelGeometryBuilder.GridToWorld(pos.x, pos.y, cellSize);
@@ -685,6 +685,7 @@ namespace DreamForge.World
             c.radius = radius;
             c.height = meshes.WallHeight + 2f * radius;
             c.center = new Vector3(0f, meshes.WallHeight / 2f, 0f);
+            return go;
         }
 
         /// <summary>
@@ -820,7 +821,7 @@ namespace DreamForge.World
             var missing = new List<string>();
             GameObject Place(string name, int entry, Vector2 pos, float topY) => PlaceSprite(name, entry, pos, topY);
 
-            int items = 0, objects = 0, npcs = 0, noBody = 0;
+            int items = 0, objects = 0, npcs = 0, noBody = 0, absent = 0;
             if (itemTypes != null)
                 foreach (var it in play.Items)
                 {
@@ -844,6 +845,7 @@ namespace DreamForge.World
             if (npcTypes != null)
                 foreach (var n in play.Npcs)
                 {
+                    if (!n.Present) { absent++; continue; }
                     var type = npcTypes[n.Type];
                     if (type == null) { missing.Add($"npc {n.Type}"); continue; }
                     // INFERRED from data, not in docs: NPC types with no views or no collision radius (Drizzt,
@@ -858,11 +860,11 @@ namespace DreamForge.World
                     string carried = n.Carried.Count > 0 ? $" carrying {string.Join(", ", n.Carried)}" : "";
                     n.Sprite = Place($"NPC {n.Type} {type.Name}{carried}", entry, n.Position, WallTexture.WallHeight * texH);
                     AddViews(n.Sprite, init.NpcShapeBase + type.ShapeBase, type.Views, n.Facing);
-                    AddBlocker($"NPC {n.Type}", n.Position, type.Radius / NpcRadiusUnit * cellSize);
+                    n.Blocker = AddBlocker($"NPC {n.Type}", n.Position, type.Radius / NpcRadiusUnit * cellSize);
                     npcs++;
                 }
             SpritesMissing = missing.Count;
-            SpriteStats = $"sprites: {items} items, {objects} objects, {npcs} NPCs ({noBody} with no body); missing shapes {missing.Count}; blockers {blockersParent.transform.childCount}";
+            SpriteStats = $"sprites: {items} items, {objects} objects, {npcs} NPCs ({noBody} with no body, {absent} dead or gone); missing shapes {missing.Count}; blockers {blockersParent.transform.childCount}";
             if (missing.Count > 0)
                 Debug.LogWarning($"[WALK] level {currentLevel}: no drawable shape for {string.Join(", ", missing.Distinct())}");
         }
@@ -1148,7 +1150,7 @@ namespace DreamForge.World
             float best = float.MaxValue;
             foreach (var n in play.Npcs)
             {
-                if (n.Sprite == null) continue;
+                if (n.Sprite == null || !n.Present) continue;
                 if (!SpriteHit(n.Sprite.transform, ray, out float d) || d > wallDist || d >= best) continue;
                 if (HorizontalDistance(n.Sprite.transform.position) > reach) continue;
                 best = d;
