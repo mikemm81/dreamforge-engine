@@ -21,7 +21,8 @@ namespace DreamForge.Interaction
     ///   X  examine the item in front (or, with the inventory list open (I), the selected carried item)
     ///   T  talk to the NPC in front
     ///   E  pick up the item in front (unchanged: LevelLoader.UseFacing, into the inventory list)
-    ///   F9 clear the saved progress (plot flags and conversation item changes; see ProgressSave)
+    ///   F5 save now (the game's save format, with the party's position; see ProgressSave)
+    ///   F9 clear the saved progress (the remake's save folder and side file)
     /// With the mouse, the talk cursor shows over an NPC in reach and a click starts the conversation
     /// (MouseControls asks <see cref="NpcUnderMouse"/>).
     ///
@@ -71,44 +72,67 @@ namespace DreamForge.Interaction
             log = GetComponent<OnScreenLog>();
             Items = ItemCatalog.Load(loader.Game);
             Dialogues = DialogueLibrary.Load(loader.Game);
-            // Saved progress: restore the shared inventory now, the party's item slots when the party's save is
-            // read, and each changed level's floor items as the level is read. LevelLoader reads the party and
+            // Saved progress, in the game's save format (ProgressSave): the party panel reads the remake's own save
+            // folder if there is one, else the game folder's; that save becomes the base of every save. The shared
+            // inventory comes back now, each level's items as the level is read. LevelLoader reads the party and
             // loads the first level after this.
             Progress = ProgressSave.Load(loader.Game);
             Progress.ApplyTo(loader.Inventory);
             Progress.LiveInventory = loader.Inventory;
+            Progress.LivePosition = PartyPosition;
             loader.LevelCreated += Progress.ApplyTo;
             party = GetComponent<PartyPanel>();
             if (party != null)
             {
-                party.Loaded += Progress.ApplyTo;
-                if (party.Save != null) Progress.ApplyTo(party.Save);   // already read (not the usual order)
+                party.PreferredSave = Progress.SaveDatPath;
+                party.Loaded += PartyLoaded;
+                if (party.Save != null) PartyLoaded(party.Save);   // already read (not the usual order)
             }
             PartyItems.Changed += PartyItemsChanged;
         }
 
         PartyPanel party;
 
+        void PartyLoaded(Formats.SaveGame save) => Progress.ApplyTo(save, party.SavePath);
         void PartyItemsChanged() => Progress?.InventoryChanged();
+
+        /// <summary>The party's level, grid position and yaw, for the save (null before a level is up).</summary>
+        (int level, Vector2 position, float yaw)? PartyPosition()
+        {
+            var p = loader.Player;
+            if (p == null || loader.Play == null || loader.CellSize <= 0) return null;
+            var w = p.transform.position;
+            return (loader.CurrentLevel, new Vector2(w.x / loader.CellSize, w.z / loader.CellSize), p.transform.eulerAngles.y);
+        }
 
         void OnDestroy()
         {
             PartyItems.Changed -= PartyItemsChanged;   // a static event: don't keep a destroyed Interactor
-            if (party != null && Progress != null) party.Loaded -= Progress.ApplyTo;
+            if (party != null) party.Loaded -= PartyLoaded;
         }
 
-        /// <summary>Forgets the saved plot flags and item changes and deletes the file (F9 in Play).</summary>
+        /// <summary>Forgets the saved progress: deletes the remake's save folder and side file (F9 in Play).</summary>
         [ContextMenu("Clear saved progress")]
         public void ClearProgress()
         {
             Progress?.Clear();
-            Say("saved progress cleared (plot flags, items, floor lists, backpacks); restart Play for the original layout");
+            Say("saved progress cleared; nothing more is saved this session. Restart Play to start from the game's save");
+        }
+
+        /// <summary>Saves now, with the party's position (F5).</summary>
+        [ContextMenu("Save now")]
+        public void SaveNow()
+        {
+            if (Progress == null || Progress.Cleared) { Say("not saved: the progress was cleared this session (restart Play)"); return; }
+            Progress.Save();
+            Say($"saved (game format) to {Progress.SaveFolderPath}");
         }
 
         void Update()
         {
             var kb = Keyboard.current;
             if (kb != null && kb.f9Key.wasPressedThisFrame && !DialogueBox.AnyOpen) ClearProgress();
+            if (kb != null && kb.f5Key.wasPressedThisFrame && !DialogueBox.AnyOpen) SaveNow();
             var player = loader.Player;
             if (player == null || loader.Play == null || DialogueBox.AnyOpen || !player.InputEnabled) { Looking = default; return; }
             Looking = Look();

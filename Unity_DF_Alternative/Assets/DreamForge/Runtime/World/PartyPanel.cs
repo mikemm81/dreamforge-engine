@@ -38,8 +38,11 @@ namespace DreamForge.World
         Texture2D white;
 
         public SaveGame Save => save;
-        /// <summary>Raised when a save has been read (the saved progress puts its backpacks back then).</summary>
+        /// <summary>Raised when a save has been read (the saved progress takes it as its base then).</summary>
         public event Action<SaveGame> Loaded;
+        /// <summary>A SAVE.DAT to read instead of the game folder's SAVEnn (the remake's own save, set by the
+        /// Interactor when one exists). Used only if the file exists.</summary>
+        public string PreferredSave { get; set; }
         public string SavePath { get; private set; }
         public string LoadError { get; private set; }
         public TextFile Text => text;
@@ -81,6 +84,7 @@ namespace DreamForge.World
                 if (text == null || res1 == null || palette == null)
                     Debug.LogWarning($"[PARTY] no names or portraits: {e1 ?? e2 ?? e3}");
 
+                if (savePath == null && PreferredSave != null && File.Exists(PreferredSave)) savePath = PreferredSave;
                 savePath ??= FindSave(game, over);
                 if (savePath == null) { LoadError = $"no SAVE.DAT found (save folder '{saveFolder}')"; Debug.LogWarning($"[PARTY] {LoadError}"); return false; }
                 save = SaveGame.Open(savePath);

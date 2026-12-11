@@ -56,6 +56,12 @@ Nothing else in the file depends on the items. Replaying the potion steps this w
 
 The NPC and object sections change between any two saves by themselves (run-time state), so they were left out of that comparison.
 
+**Saves written by the remake load in the game *(checked in the game)*.**
+- A copy of a quick save with a potion of speed added to `LEV001.DAT` and taken out of a backpack loaded from the Load screen. The potion lay on the floor at the given spot, the backpack slot was empty, and the game's own next quick save held the potion exactly as written.
+- A save the remake made in Play also loaded: it held a picked-up potion put back in the backpack, an empty floor and a new position. The game started at that position, with the potion in the backpack.
+
+**Angle *(observed)*.** Angle 180 shows W on the game's compass (the quick start, facing the bar), 270 shows S, and 0 shows E. So 0 and 180 are opposite, as the remake has it; whether 90 is N is not checked.
+
 **Round trip.** `Runtime/Formats/SaveFolder.cs` keeps each file as its bytes and changes only known fields in place. Reading and writing back every save folder on hand gave identical bytes for every file: the shipped quick start, a quick save from level 0, and five step saves. The check is `SaveFolderChecks.RoundTrip`.
 
 How the list changes, from five quick saves of the sandboxed game taken a step apart on level 1 (no spawned items there):

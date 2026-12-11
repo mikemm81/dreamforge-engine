@@ -16,7 +16,8 @@ The engine's interaction layer: look at what's in front, examine an item, pick i
 | 1–9, click | Pick a dialogue choice. |
 | Space, Enter | Continue (a line with no choices) or end. |
 | Esc | End the conversation. |
-| F9 | Clear the saved progress (plot flags, floor items, backpacks, shared list). The LevelWalk Interactor's context menu also has **Clear saved progress**. |
+| F5 | Save now, in the game's save format, with the party's position. |
+| F9 | Clear the saved progress (the remake's save folder and side file). The LevelWalk Interactor's context menu also has **Clear saved progress**. |
 
 While a conversation is open, walking, the mouse zones and the party keys (1–4) are paused.
 
@@ -77,65 +78,43 @@ A conversation starts at `start`, or at its first node. A choice's `next` names 
 
 ### Saved progress
 
-What the player changes is kept between Play sessions in the engine's own small file, not in the game's save format. Items are kept the way the game keeps them in its saves; see [formats/saves.md](formats/saves.md#items-on-a-levels-floor-checked-against-data-and-in-the-game).
+The remake saves in the game's own save format, so a save can go from the DOS game to the remake and back. See [formats/saves.md](formats/saves.md) for the format.
 
-- **Plot flags.**
-- **Items on each level's floor.** For each level whose items changed, the file holds the level's whole floor list, as a save's `LEVnnn.DAT` does in the game. Each item has its type, its position in grid units (kept to 1/65536, like the game's 16.16 numbers) and its cell (y × width + x).
-  - The list keeps the game's order: the spawns, with a picked-up item deleted and a dropped one added at the end.
-  - When the level is read again, the list replaces its item spawns.
-- **The party's item slots.** All 21 slots of each party member, in the character record's layout: 12 backpack, 2 rings, 2 hands, body, head, neck, quiver and wrists. Each holds an item type, or −1 for empty. They're keyed by party slot and name, so a different save's party is left alone.
-- **The shared inventory list.** This is the engine's own: the game has no such list, only the item on the cursor and the backpacks.
+- **Where:** `saves/<game>/SAVE00/` in Unity's persistent data folder (SAVE.DAT and one LEVnnn.DAT per level the save has a file for). It is never in the repository. On Windows the persistent data folder is `%USERPROFILE%\AppData\LocalLow\<company>\<product>\`; the `[PROGRESS]` console line at the start of Play shows the full path.
+- **What's written:** the loaded save's bytes with the known fields changed:
+  - plot flags
+  - each party member's 21 item slots (backpack, rings, hands, worn)
+  - level, position and angle
+  - each level file's item list
 
-Details:
-- **Where:** `progress-<game>.json` in Unity's persistent data folder, never in the repository. On Windows that's `%USERPROFILE%\AppData\LocalLow\<company>\<product>\`; the `[PROGRESS]` console line at the start of Play shows the full path.
-- **When it's written:** as soon as anything in it changes: a flag, a pickup, a drop, a conversation item, or an item moved between backpacks and the shared list or on the character screen.
-- **When it's read:** when Play starts, which restores the shared list. The party's slots go back when the party's save is read, and each changed level gets its floor list before it's built.
-- **Clearing:** F9 in Play, or **Clear saved progress** on the Interactor. Levels already loaded keep their state until Play restarts. After that, every level and backpack is back as the data has it, and the shared list is empty.
-- **Older files:** version 1 files (flags and conversation items) and version 2 files (picked-up spawn indices and a dropped list) are still read. A version 2 level is turned into a floor list when it loads.
-- **Not read or written:** the game's own `SAVE.DAT` and `LEVnnn.DAT`. The party is still read from SAVE01 as before.
+  Everything else (spells, hit points, NPC state, the automap) is passed through as it was.
+- **When:** on every change (a flag, a pickup, a drop, a backpack move, a conversation item) and with **F5**. Only F5 and those changes record the party's position.
+- **Which save Play starts from:** the remake's own folder if there is one. Otherwise it's the game folder's SAVEnn (the party panel's save folder setting, or the first one found).
+- **To play a remake save in the DOS game:** copy the folder's files into one of the game's SAVEnn folders. `SAVE00` is the quick save (Shift+R); `SAVE01`–`SAVE10` are the Load screen's slots. A save made from someone else's is titled REMAKE SAVE.
+- **To load a save someone sent you:** press F9 (or **Clear saved progress** on the Interactor), put their files in a SAVEnn folder of the game folder, point the party panel's save folder at it, and restart Play. You can also copy them straight into the remake's `saves/<game>/SAVE00/`.
+- **Clearing:** F9 deletes the remake's folder and side file and saves nothing more that session. The next Play starts from the game folder's save.
+- **Side file:** `progress-<game>.json` next to it is a readable copy of what was saved, plus two things the game's format has no place for:
+  - **The shared inventory list (I).** The game has only the cursor and the backpacks. Items left there don't reach the DOS game.
+  - **Levels whose items changed but have no level file in the save.** The game writes a level file only for levels it has been on, and the remake can't make one from scratch yet: the NPC and object state in it isn't decoded. Those changes stay in the remake until then.
+- **Older files:** JSON-only progress (versions 1–3) is still read. Its flags, backpacks and item changes go into the first save.
 
-The file is plain JSON:
-
-```
-{
-  "version": 3,
-  "game": "menzo",
-  "saved": "2026-12-10 19:56:29",
-  "plot_flags": [],
-  "inventory": [48, 52],
-  "party": [
-    {"slot": 1, "name": "DULCINEAO", "items": [-1, 48, 234, 254, 64, 521, -1, -1, -1, -1, -1, -1, -1, -1, 440, -1, 200, 172, -1, -1, -1]},
-    {"slot": 2, "name": "ALDICOW", "items": [462, 302, 289, 285, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 434, 31, 190, 168, -1, -1, -1]}
-  ],
-  "levels": [
-    {"level": 2, "floor": [
-        {"type": 36, "x": 2.46875, "y": 6.40625, "cell": 56},
-        ...
-        {"type": 413, "x": 4.5, "y": 4.5, "cell": 40}
-    ]}
-  ]
-}
-```
+**Checked:**
+- **Round trip:** seven save folders (the shipped quick start, a quick save from level 0, five step saves) written back byte for byte identical.
+- **Replay:** replaying a drop and a pickup on a level file gives the game's own next file.
+- **Game → remake:** a quick save the DOS game wrote with the potion of speed lying in the inn was copied into the remake's slot. Play showed the potion at the game's position (6.6669, 3.6411) with its sprite, Dulcineao's backpack slot 4 empty, and plot flags 128 and 129.
+- **Remake → game:**
+  1. In the remake, picked the potion up, put it in slot 4 and saved with F5.
+  2. Loaded that folder in the DOS game (in DOSBox, on a copy of the game). It started at the remake's position, with the floor empty and the potion in Dulcineao's backpack.
+  3. A save written by the remake's writer with a potion added on the floor also loaded. The game showed the potion and, when it quick-saved, wrote it back the same way.
+- **Restart:** a save made from SAVE01 (no level files) came back after restarting Play: slot 4 empty, the potion in the shared list. F9 deleted both files, and the next Play started from SAVE01 again.
+- **Plot flags:** flag 66 (set by conversation 12) was written to SAVE.DAT as byte 8 bit 2, by the guessed bit order. It was read back after restarting Play. The conversation's branch test on 66 was checked with the earlier JSON save: it takes n35 when clear and n30 when set.
 
 To save more state later (doors, levers, NPC positions), see the top comment of `ProgressSave.cs`.
 
-**Checked (restart tests):**
-- **Plot flags:**
-  1. Cleared the progress, then ran conversation 12 (the bazaar merchant). It took the "flag clear" branch (n65 → n35) and set flag 66.
-  2. After a restart, the same conversation took the "flag set" branch (n65 → n30).
-  3. After clearing and restarting, it went back to n35.
-- **Items, on level 2** (level 1 has no items lying on the floor):
-  1. Picked up the composite bow (48) and the quiver (413), then dropped the quiver at (4.5, 4.5). The file's floor list for level 2 went from the 8 spawns to 7 items, with the quiver last.
-  2. Moved Dulcineao's backpack slot 0 (item 52) into the shared list.
-  3. Restarted Play: the shared list was 48 and 52, and Dulcineao's slot 0 was empty. Level 2 had exactly the saved 7 items at the saved positions, each with its sprite.
-  4. Picking the quiver up again shortened the saved list to 6.
-  5. Cleared and restarted: the shared list was empty, slot 0 held 52 again, and level 2 had its 8 spawns.
-- **A version 2 file** (spawn 0 picked up, 48 dropped at (4.5, 4.5)) became a level 2 floor list with the bow taken out and 48 added at the end.
-
 **Not done yet:**
-- **Reading the game's own level files:** a save's `LEVnnn.DAT` floor list could be read the same way, but it isn't yet. The NPC and object sections next to it, and the unknown bytes after the notes, aren't mapped.
-- **The item on the cursor** isn't kept; the engine has the shared list instead.
-- **Plot flags in the game's own saves:** where the game keeps them isn't known, so they aren't read from or written to SAVE01 and the others.
+- **Level files for levels the save has never been on:** the NPC and object run-time records and the data after the notes aren't decoded, so the remake can't write a new LEVnnn.DAT. Item changes on such a level stay in the side file.
+- **The item on the cursor and the shared list:** the game's cursor item is passed through unchanged, and the remake's shared list isn't written to the game's save. An item left there doesn't reach the DOS game.
+- **Plot flag bit order:** guessed (lowest bit first). A conversation saved before and after in the DOS game would settle it.
 - **Item counts:** `has_item` checks whether one is carried, not how many. Tests on item 65535 ("party has 4 x GEM") never hold.
 - **Not read:** `speech` (the voice) and `dialogue_screen`.
 - **Variant tests on stats and sex:** the README lists alignment, sex and stats (17+ or below 10) as possible tests, but the extracted file only uses classes, races and `anyone`. Only those three are handled.
@@ -157,7 +136,7 @@ All in `Runtime/Interaction/` unless noted. Each starts with a comment saying wh
 | Item handling | `ItemCatalog.cs` (items.json), `ItemExamineCard.cs` (the card) |
 | Inventory | `World/InventoryPanel.cs` (the list, now with names and categories from items.json, and X) and `Inventory` in `World/LevelPlay.cs` |
 | Dialogue data | `DialogueData.cs` (loading, matching, the conversation's rules), `DialogueWorld.cs` (plot flags and items) |
-| Saved progress | `ProgressSave.cs` (plot flags, each changed level's floor items, the party's item slots and the shared list between sessions) |
+| Saved progress | `ProgressSave.cs` (saves in the game's format through Formats/SaveFolder.cs, plus a readable side file) |
 | Dialogue UI | `DialogueBox.cs` |
 | Shared | `MiniJson.cs` (a small JSON reader), `ExtractedData.cs` (finding the files) |
 

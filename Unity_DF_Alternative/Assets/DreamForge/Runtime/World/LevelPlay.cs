@@ -66,6 +66,8 @@ namespace DreamForge.World
         /// from saved progress. For messages only: the save keeps the floor list itself, not spawn indices.
         /// </summary>
         public int SpawnIndex = -1;
+        /// <summary>The NPC carrying this item (it lies at the NPC's exact spawn position), or null if it's on the floor.</summary>
+        public WorldNpc Holder;
     }
 
     /// <summary>An NPC at its spawn (drawn only; no behaviour yet).</summary>
@@ -119,6 +121,27 @@ namespace DreamForge.World
         static Vector2 SpawnPosition(Spawn s) => new Vector2(s.X + s.XFraction / 65536f, s.Y + s.YFraction / 65536f);
         /// <summary>Item spawns at an NPC's exact position: carried by that NPC (documented), not lying about.</summary>
         public int CarriedItems { get; private set; }
+
+        /// <summary>NPC spawns by exact 16.16 position, for the "carried by" rule.</summary>
+        readonly Dictionary<(int, int), WorldNpc> npcAt = new Dictionary<(int, int), WorldNpc>();
+        /// <summary>Every item of the level in the game's order, carried ones included (what a save's LEVnnn.DAT lists).</summary>
+        readonly List<WorldItem> gameOrder = new List<WorldItem>();
+        static int Fixed(float v) => Mathf.RoundToInt(v * 65536f);
+
+        /// <summary>Adds an item in the game's order: carried by the NPC at its exact position, else on the floor.</summary>
+        WorldItem AddItem(int type, Vector2 position, int spawnIndex)
+        {
+            var it = new WorldItem { Type = type, Position = position, SpawnIndex = spawnIndex };
+            if (npcAt.TryGetValue((Fixed(position.x), Fixed(position.y)), out var holder))
+            {
+                it.Holder = holder;
+                holder.Carried.Add(type);
+                CarriedItems++;
+            }
+            else items.Add(it);
+            gameOrder.Add(it);
+            return it;
+        }
         /// <summary>Everything that happened, newest last (also sent to the console with a [PLAY] prefix).</summary>
         public readonly List<string> Log = new List<string>();
 
@@ -127,12 +150,12 @@ namespace DreamForge.World
             lv = level;
             this.inventory = inventory ?? new Inventory();
             this.itemTypes = itemTypes;
-            var npcAt = new Dictionary<(int, int, int, int), WorldNpc>();
             foreach (var n in lv.NpcSpawns ?? Array.Empty<Spawn>())
             {
                 var w = new WorldNpc { Type = n.Type, Position = SpawnPosition(n), Facing = n.Facing };
                 npcs.Add(w);
-                if (!npcAt.ContainsKey((n.X, n.XFraction, n.Y, n.YFraction))) npcAt[(n.X, n.XFraction, n.Y, n.YFraction)] = w;
+                var key = (n.X * 65536 + n.XFraction, n.Y * 65536 + n.YFraction);
+                if (!npcAt.ContainsKey(key)) npcAt[key] = w;
             }
             foreach (var o in lv.ObjectSpawns ?? Array.Empty<Spawn>())
                 objects.Add(new WorldObject { Type = o.Type, Position = SpawnPosition(o), Facing = o.Facing });
@@ -140,18 +163,7 @@ namespace DreamForge.World
             for (int i = 0; i < itemSpawns.Length; i++)
             {
                 var sp = itemSpawns[i];
-                if (npcAt.TryGetValue((sp.X, sp.XFraction, sp.Y, sp.YFraction), out var holder))
-                {
-                    holder.Carried.Add(sp.Type);
-                    CarriedItems++;
-                    continue;
-                }
-                items.Add(new WorldItem
-                {
-                    Type = sp.Type,
-                    Position = SpawnPosition(sp),
-                    SpawnIndex = i,
-                });
+                AddItem(sp.Type, SpawnPosition(sp), i);
             }
             foreach (var r in lv.Records)
             {
@@ -333,6 +345,7 @@ namespace DreamForge.World
             inventory.RemoveAt(index);
             var it = new WorldItem { Type = type, Position = gridPos };
             items.Add(it);
+            gameOrder.Add(it);
             Say($"dropped the {ItemName(type)} (item {type})");
             ItemDropped?.Invoke(it);
             return it;
@@ -348,15 +361,23 @@ namespace DreamForge.World
         /// </summary>
         public IEnumerable<WorldItem> FloorItems => items.Where(it => !it.Taken);
 
+        /// <summary>The level's whole item list as the game saves it: <see cref="FloorItems"/> and the items NPCs
+        /// carry, in the game's order.</summary>
+        public IEnumerable<WorldItem> SavedItems => gameOrder.Where(it => !it.Taken);
+
         /// <summary>
-        /// Replaces the floor items with a saved list (type and grid position each), as a save's LEVnnn.DAT
-        /// replaces the level's spawns in the game. No inventory change, no events. Call it before the level is
-        /// built so the items get their sprites then.
+        /// Replaces the level's items with a saved list (type and grid position each, in the game's order), as a
+        /// save's LEVnnn.DAT replaces the level's spawns in the game. An item at an NPC's exact spawn position is
+        /// carried by it, as with spawns. No inventory change, no events. Call it before the level is built so
+        /// the items get their sprites then.
         /// </summary>
-        public void SetFloorItems(IEnumerable<(int type, Vector2 position)> saved)
+        public void SetItems(IEnumerable<(int type, Vector2 position)> saved)
         {
             items.Clear();
-            foreach (var (type, position) in saved) items.Add(new WorldItem { Type = type, Position = position });
+            gameOrder.Clear();
+            foreach (var n in npcs) n.Carried.Clear();
+            CarriedItems = 0;
+            foreach (var (type, position) in saved) AddItem(type, position, -1);
         }
 
         public string ItemName(int type) => itemTypes != null ? itemTypes.Name(type).ToLowerInvariant() : $"item {type}";

@@ -12,48 +12,46 @@ using UnityEngine;
 namespace DreamForge.Interaction
 {
     /// <summary>
-    /// SECTION: saved progress.
+    /// SECTION: saved progress, in the game's own save format.
     ///
-    /// What the player changed, kept between Play sessions in a small readable JSON file. Items are kept the way
-    /// the original game keeps them (docs/formats/saves.md, "Items on a level's floor" and "Items carried"):
-    ///   levels      for each level whose items changed, the complete list of items lying on its floor:
-    ///               {type, x, y, cell}. x and y are grid units (cell + fraction, kept to 1/65536 like the game's
-    ///               16.16 numbers); cell is y * width + x, as the game also stores it. The list is in the game's
-    ///               order: the level's spawns, a picked-up item deleted, a dropped item added at the end. When the
-    ///               level is read again this list REPLACES its item spawns, as a save's LEVnnn.DAT does.
-    ///   party       each party member's 21 item slots (12 backpack slots, 2 rings, 2 hands, body, head, neck,
-    ///               quiver, wrists) as item types, -1 = empty, the same layout as the character record in SAVE.DAT
-    ///   plot_flags  the plot flags that are set (conversations set and test them)
-    ///   inventory   the engine's shared inventory list (I). NOT the game's: the game has one item on the
-    ///               cursor and the backpacks, nothing else
-    /// The file is "progress-&lt;game&gt;.json" in Unity's persistent data folder (<see cref="FilePath"/>; on
-    /// Windows %USERPROFILE%\AppData\LocalLow\&lt;company&gt;\&lt;product&gt;\), never in the repository. It is
-    /// written every time something in it changes. When Play starts it is read and the inventory restored; the
-    /// party's item slots go back when the party's save is read (<see cref="ApplyTo(SaveGame)"/>); each level
-    /// gets its saved floor list before it is built (<see cref="ApplyTo(int, LevelPlay)"/>). F9 in Play (or the
-    /// Interactor's context menu "Clear saved progress") clears it; everything goes back to the data on the next Play.
+    /// The remake saves into a real Menzoberranzan save folder (SAVE.DAT and LEVnnn.DAT, see
+    /// docs/formats/saves.md and Formats/SaveFolder.cs), so a save can go from the remake to the DOS game and back:
+    ///   - Play starts from the remake's own save folder if there is one, otherwise from the game folder's SAVEnn
+    ///     (the party panel's choice). To load a save someone sent you, clear the progress (F9) and put the save in
+    ///     the game folder's SAVEnn (or point the party panel's save folder at it).
+    ///   - Every change (a plot flag, a pickup, a drop, a backpack move, a conversation item) and F5 write the folder
+    ///     again. It is the loaded save's bytes with the known fields changed: plot flags, the party's 21 item slots,
+    ///     level, position and angle, and each level file's floor list. Every other byte (spells, hit points, NPC
+    ///     state, the automap...) is the loaded save's, unchanged.
+    ///   - To play it in the DOS game, copy the folder over one of the game's SAVEnn folders (SAVE00 is the quick
+    ///     save, loaded with Shift+R; SAVE01-SAVE10 are the Load screen's slots).
+    /// The folder is "saves/&lt;game&gt;/SAVE00" in Unity's persistent data folder (<see cref="SaveFolderPath"/>;
+    /// on Windows %USERPROFILE%\AppData\LocalLow\&lt;company&gt;\&lt;product&gt;\), never in the repository.
     ///
-    /// Still the engine's own file, not the game's save format: nothing here reads or writes SAVE.DAT or LEVnnn.DAT.
-    /// Version 2 files (picked_up spawn indices and a dropped list) are still read and turned into floor lists
-    /// when their level loads.
+    /// Beside it, "progress-&lt;game&gt;.json" (<see cref="FilePath"/>) is a readable dump of what was saved, plus what
+    /// the game's format has no place for:
+    ///   inventory   the engine's shared inventory list (the game has only the cursor and the backpacks)
+    ///   levels      every level whose items changed: its whole item list {type, x, y, cell} in the game's order.
+    ///               For a level with a level file in the save this is a copy; for one without (a level the save
+    ///               had never been on) it is the only record: a level file can't be made from scratch yet, because
+    ///               its NPC and object state isn't decoded (docs/formats/saves.md).
     ///
-    /// To extend it to other state (doors, levers, NPC positions):
-    ///   1. find how the game keeps it (the level's LEVnnn.DAT in a save holds the whole level record, so a
-    ///      changed door is likely in its cells or records) and keep it the same way, per level;
-    ///   2. record changes where they happen (LevelPlay raises events: ItemTaken, ItemDropped, WallChanged; doors
-    ///      keep SavedDoorStates) and call <see cref="Save"/>;
-    ///   3. put them back in <see cref="ApplyTo(int, LevelPlay)"/>, which runs before the level is built;
-    ///   4. write it in <see cref="Save"/>, read it in <see cref="Load"/>, reset it in <see cref="Clear"/>.
-    /// Unknown fields are ignored when reading, so adding one keeps old files readable; raise
-    /// <see cref="Version"/> if an existing field changes meaning.
+    /// GUESSED: the plot flags' bit order (flag n = bit n % 8 of byte n / 8). Older JSON-only files (versions 1-3)
+    /// are still read: their flags, backpacks and item changes are carried into the first save.
+    ///
+    /// To extend it to other state (doors, levers, NPC positions): find where the game's save keeps it, add a field
+    /// to Formats/SaveDat or LevelSave, read it in <see cref="ApplyTo(int, LevelPlay)"/> or
+    /// <see cref="ApplyTo(SaveGame, string)"/>, and write it in <see cref="Save"/>.
     /// </summary>
     public sealed class ProgressSave
     {
-        /// <summary>The file layout's version. 1: flags and conversation item changes. 2: picked-up spawn indices
-        /// and a dropped list. 3: each changed level's whole floor list, and the party's item slots.</summary>
-        public const int Version = 3;
+        /// <summary>The JSON file's layout. 1: flags and conversation items. 2: picked-up spawns, dropped list.
+        /// 3: floor lists and party slots in JSON only. 4: the game's save folder is the save; JSON is a dump.</summary>
+        public const int Version = 4;
+        /// <summary>The save's title when the remake makes a save from someone else's.</summary>
+        public const string Title = "REMAKE SAVE";
 
-        /// <summary>An item on a level's floor, as saved.</summary>
+        /// <summary>An item of a level's list, as saved.</summary>
         public struct FloorItem
         {
             public int Type;
@@ -61,65 +59,68 @@ namespace DreamForge.Interaction
             public Vector2 Position;
         }
 
-        /// <summary>A party member's item slots, as saved.</summary>
-        public sealed class PartySlots
-        {
-            public int Slot;
-            public string Name;
-            public int[] Items;
-        }
+        /// <summary>A party member's item slots (JSON versions 3, read for older files only).</summary>
+        sealed class PartySlots { public int Slot; public string Name; public int[] Items; }
 
         public readonly HashSet<int> Flags = new HashSet<int>();
-        /// <summary>The shared inventory list as saved (restored when Play starts).</summary>
+        /// <summary>The shared inventory list (restored when Play starts).</summary>
         public readonly List<int> Inventory = new List<int>();
-        /// <summary>Changed levels: level number to its whole floor list.</summary>
+        /// <summary>Levels whose items changed: level number to its whole item list, in the game's order.</summary>
         public readonly SortedDictionary<int, List<FloorItem>> Levels = new SortedDictionary<int, List<FloorItem>>();
-        public readonly List<PartySlots> Party = new List<PartySlots>();
         readonly Dictionary<int, int> widths = new Dictionary<int, int>();
-
-        // version 2 files, kept until their level loads and is turned into a floor list
+        readonly List<PartySlots> oldParty = new List<PartySlots>();
         readonly HashSet<(int level, int spawn)> oldPickedUp = new HashSet<(int, int)>();
         readonly List<(int level, FloorItem item)> oldDropped = new List<(int, FloorItem)>();
+        int fileVersion;
+        bool cleared;
+        /// <summary>True after <see cref="Clear"/>: nothing is saved until Play restarts.</summary>
+        public bool Cleared => cleared;
 
         public string Game { get; }
+        /// <summary>The JSON dump.</summary>
         public string FilePath { get; }
-        /// <summary>Whether a file was found and read when this was loaded.</summary>
+        /// <summary>The remake's save folder, in the game's format.</summary>
+        public string SaveFolderPath { get; }
+        public string SaveDatPath => Path.Combine(SaveFolderPath, "SAVE.DAT");
+        /// <summary>The save this session started from (the remake's own or the game folder's), changed in place as
+        /// the game goes on; null until the party's save is read.</summary>
+        public SaveFolder Base { get; private set; }
+        public bool BaseIsOwn { get; private set; }
         public bool LoadedFromFile { get; private set; }
-        /// <summary>The live inventory list, copied into the file on every save (set by the Interactor).</summary>
         public Inventory LiveInventory { get; set; }
-        /// <summary>The live party, whose item slots are copied into the file on every save (set when it loads).</summary>
         public SaveGame LiveParty { get; private set; }
+        /// <summary>Where the party is now: level, grid position, yaw in degrees (set by the Interactor).</summary>
+        public Func<(int level, Vector2 position, float yaw)?> LivePosition { get; set; }
 
         public ProgressSave(string game, string folder = null)
         {
             Game = game;
-            FilePath = Path.Combine(folder ?? Application.persistentDataPath, $"progress-{game}.json");
+            string root = folder ?? Application.persistentDataPath;
+            FilePath = Path.Combine(root, $"progress-{game}.json");
+            SaveFolderPath = Path.Combine(root, "saves", game, "SAVE00");
         }
 
         public string Summary => $"{Flags.Count} plot flags, {Inventory.Count} items in the shared list, " +
-                                 $"{Levels.Count} levels with changed items ({Levels.Values.Sum(l => l.Count)} items on their floors), " +
-                                 $"{Party.Count} party members' item slots";
+                                 $"{Levels.Count} levels with changed items";
 
-        /// <summary>Rounds to the game's 16.16 fixed point (1/65536 of a cell).</summary>
         public static float Fixed(float v) => Mathf.Round(v * 65536f) / 65536f;
         static Vector2 Fixed(Vector2 v) => new Vector2(Fixed(v.x), Fixed(v.y));
 
-        // ---- reading and writing ----
+        // ---- reading ----
 
-        /// <summary>Reads the file for <paramref name="game"/>; an empty record if there is none or it can't be read.</summary>
+        /// <summary>Reads the JSON side file for <paramref name="game"/> (the save folder is read when the party loads).</summary>
         public static ProgressSave Load(string game, string folder = null)
         {
             var p = new ProgressSave(game, folder);
-            if (!File.Exists(p.FilePath)) { Debug.Log($"[PROGRESS] no saved progress yet ({p.FilePath})"); return p; }
+            if (!File.Exists(p.FilePath)) { Debug.Log($"[PROGRESS] no side file yet ({p.FilePath})"); return p; }
             try
             {
                 var o = MiniJson.Obj(MiniJson.Parse(File.ReadAllText(p.FilePath)));
-                foreach (var v in MiniJson.List(o, "plot_flags")) if (TryInt(v, out int f)) p.Flags.Add(f);
+                TryInt(Field(o, "version"), out p.fileVersion);
                 if (o != null && o.ContainsKey("inventory"))
                     foreach (var v in MiniJson.List(o, "inventory")) { if (TryInt(v, out int i)) p.Inventory.Add(i); }
                 else
                 {
-                    // version 1 files: only the items conversations gave or took
                     foreach (var v in MiniJson.List(o, "items_given")) if (TryInt(v, out int i)) p.Inventory.Add(i);
                     foreach (var v in MiniJson.List(o, "items_taken")) if (TryInt(v, out int i)) p.Inventory.Remove(i);
                 }
@@ -127,20 +128,23 @@ namespace DreamForge.Interaction
                 {
                     var e = MiniJson.Obj(v);
                     if (!TryInt(Field(e, "level"), out int lv)) continue;
-                    var floor = new List<FloorItem>();
-                    foreach (var iv in MiniJson.List(e, "floor"))
-                        if (ReadItem(MiniJson.Obj(iv), out var it)) floor.Add(it);
-                    p.Levels[lv] = floor;
+                    var list = new List<FloorItem>();
+                    foreach (var iv in MiniJson.List(e, p.fileVersion >= 4 ? "items" : "floor"))
+                        if (ReadItem(MiniJson.Obj(iv), out var it)) list.Add(it);
+                    p.Levels[lv] = list;
                 }
-                foreach (var v in MiniJson.List(o, "party"))
+                if (p.fileVersion < 4)
                 {
-                    var e = MiniJson.Obj(v);
-                    if (!TryInt(Field(e, "slot"), out int slot)) continue;
-                    var items = MiniJson.List(e, "items").Select(x => TryInt(x, out int i) ? i : -1).ToArray();
-                    if (items.Length != Character.ItemSlots) continue;
-                    p.Party.Add(new PartySlots { Slot = slot, Name = MiniJson.Text(Field(e, "name")) ?? "", Items = items });
+                    // flags and backpacks were kept only here before version 4
+                    foreach (var v in MiniJson.List(o, "plot_flags")) if (TryInt(v, out int f)) p.Flags.Add(f);
+                    foreach (var v in MiniJson.List(o, "party"))
+                    {
+                        var e = MiniJson.Obj(v);
+                        if (!TryInt(Field(e, "slot"), out int slot)) continue;
+                        var items = MiniJson.List(e, "items").Select(x => TryInt(x, out int i) ? i : -1).ToArray();
+                        if (items.Length == Character.ItemSlots) p.oldParty.Add(new PartySlots { Slot = slot, Name = MiniJson.Text(Field(e, "name")) ?? "", Items = items });
+                    }
                 }
-                // version 2
                 foreach (var v in MiniJson.List(o, "picked_up"))
                 {
                     var e = MiniJson.Obj(v);
@@ -152,12 +156,11 @@ namespace DreamForge.Interaction
                     if (TryInt(Field(e, "level"), out int lv) && ReadItem(e, out var it)) p.oldDropped.Add((lv, it));
                 }
                 p.LoadedFromFile = true;
-                Debug.Log($"[PROGRESS] loaded {p.Summary} from {p.FilePath}" +
-                          (p.oldPickedUp.Count + p.oldDropped.Count > 0 ? $" (version 2 items: {p.oldPickedUp.Count} picked up, {p.oldDropped.Count} dropped)" : ""));
+                Debug.Log($"[PROGRESS] side file (version {p.fileVersion}): {p.Summary}");
             }
             catch (Exception e) when (e is IOException || e is FormatException)
             {
-                Debug.LogError($"[PROGRESS] {p.FilePath} could not be read ({e.Message}); starting with nothing saved");
+                Debug.LogError($"[PROGRESS] {p.FilePath} could not be read ({e.Message}); starting without it");
             }
             return p;
         }
@@ -173,26 +176,140 @@ namespace DreamForge.Interaction
         static object Field(Dictionary<string, object> o, string key) => o != null && o.TryGetValue(key, out var v) ? v : null;
         static bool TryInt(object v, out int i) => int.TryParse(MiniJson.Text(v), NumberStyles.Integer, CultureInfo.InvariantCulture, out i);
         static bool TryFloat(object v, out float f) => float.TryParse(MiniJson.Text(v), NumberStyles.Float, CultureInfo.InvariantCulture, out f);
-        // six decimals hold 1/65536 steps exactly enough to read back the same 16.16 value
         static string Num(float f) => f.ToString("0.######", CultureInfo.InvariantCulture);
         static string Ints(IEnumerable<int> xs) => "[" + string.Join(", ", xs.Select(x => x.ToString(CultureInfo.InvariantCulture))) + "]";
         static string Quote(string s) => "\"" + (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
-        /// <summary>Writes the file now (with the live inventory and party, if set).</summary>
+        // ---- putting it back ----
+
+        /// <summary>Restores the shared inventory into <paramref name="inventory"/> (when Play starts, before any level).</summary>
+        public void ApplyTo(Inventory inventory)
+        {
+            foreach (int i in Inventory) inventory.Add(i);
+        }
+
+        /// <summary>
+        /// The party's save was read from <paramref name="savePath"/>: its folder becomes the base of every save
+        /// from now on, and its plot flags are taken (an older JSON file's flags and backpacks are added).
+        /// </summary>
+        public void ApplyTo(SaveGame party, string savePath)
+        {
+            LiveParty = party;
+            try { Base = SaveFolder.Read(Path.GetDirectoryName(savePath)); }
+            catch (Exception e) when (e is IOException || e is InvalidDataException)
+            {
+                Debug.LogError($"[PROGRESS] {savePath}: the save folder can't be read ({e.Message}); nothing will be saved in the game's format");
+                return;
+            }
+            BaseIsOwn = string.Equals(Path.GetFullPath(savePath), Path.GetFullPath(SaveDatPath), StringComparison.OrdinalIgnoreCase);
+            foreach (int f in Base.Save.Flags()) Flags.Add(f);
+            int restored = 0;
+            foreach (var s in oldParty)
+            {
+                if (s.Slot < 0 || s.Slot >= party.Party.Length) continue;
+                var c = party.Party[s.Slot];
+                if (c.IsEmpty || c.Name != s.Name) continue;
+                Array.Copy(s.Items, c.Items, Character.ItemSlots);
+                restored++;
+            }
+            oldParty.Clear();
+            Debug.Log($"[PROGRESS] save folder {(BaseIsOwn ? "(the remake's own)" : "(the game's)")} {Path.GetDirectoryName(savePath)}: " +
+                      $"'{Base.Save.Title}', level files {(Base.Levels.Count > 0 ? string.Join(", ", Base.Levels.Keys) : "none")}, " +
+                      $"plot flag bits {string.Join(" ", Base.Save.Flags())}" + (restored > 0 ? $"; {restored} members' backpacks from the older side file" : ""));
+        }
+
+        /// <summary>
+        /// Level <paramref name="level"/> was just read: its items come from the save's level file if it has one
+        /// (as in the game), else from the side file if they changed there; then its changes are recorded.
+        /// Runs before the level is built.
+        /// </summary>
+        public void ApplyTo(int level, LevelPlay play)
+        {
+            widths[level] = play.Level.Width;
+            if (Base != null && Base.Levels.TryGetValue(level, out var file))
+            {
+                play.SetItems(file.FloorItems().Select(it => (it.Type, new Vector2((float)it.GridX, (float)it.GridY))));
+                Debug.Log($"[PROGRESS] level {level}: items from the save's LEV{level:000}.DAT ({file.ItemCount}, {play.CarriedItems} of them carried by NPCs)");
+            }
+            else if (Levels.TryGetValue(level, out var list))
+            {
+                play.SetItems(list.Select(it => (it.Type, it.Position)));
+                Debug.Log($"[PROGRESS] level {level}: items from the side file ({list.Count}; no level file for it in the save)");
+            }
+            else if (oldPickedUp.Any(k => k.level == level) || oldDropped.Any(d => d.level == level))
+            {
+                var picked = new HashSet<int>(oldPickedUp.Where(k => k.level == level).Select(k => k.spawn));
+                var items = play.SavedItems.Where(it => !picked.Contains(it.SpawnIndex)).Select(it => (it.Type, it.Position)).ToList();
+                items.AddRange(oldDropped.Where(d => d.level == level).Select(d => (d.item.Type, d.item.Position)));
+                play.SetItems(items);
+                oldPickedUp.RemoveWhere(k => k.level == level);
+                oldDropped.RemoveAll(d => d.level == level);
+                Record(level, play);
+                Debug.Log($"[PROGRESS] level {level}: version 2 entries turned into an item list ({items.Count})");
+            }
+            play.ItemTaken += _ => Record(level, play);
+            play.ItemDropped += _ => Record(level, play);
+        }
+
+        // ---- writing ----
+
+        /// <summary>Writes the save folder (game format) and the side file now.</summary>
         public void Save()
         {
+            if (cleared) return;
             if (LiveInventory != null) { Inventory.Clear(); Inventory.AddRange(LiveInventory.Items); }
-            if (LiveParty != null) SnapshotParty();
+            var notWritten = WriteSaveFolder();
+            WriteSideFile(notWritten);
+        }
+
+        /// <summary>Changes the base save's known fields to the game's state and writes it as the remake's save
+        /// folder. Returns the changed levels that have no level file in the save (kept in the side file only).</summary>
+        List<int> WriteSaveFolder()
+        {
+            var missing = Levels.Keys.Where(l => Base == null || !Base.Levels.ContainsKey(l)).ToList();
+            if (Base == null) return missing;
+            var s = Base.Save;
+            if (!BaseIsOwn && !s.Title.StartsWith(Title, StringComparison.Ordinal)) s.Title = Title;
+            for (int f = 0; f < SaveDat.PlotFlagBytes * 8; f++) s.SetFlag(f, Flags.Contains(f));
+            if (LiveParty != null)
+                for (int m = 0; m < SaveGame.PartySize; m++)
+                    if (!LiveParty.Party[m].IsEmpty)
+                        for (int k = 0; k < Character.ItemSlots; k++) s.SetPartyItem(m, k, LiveParty.Party[m].Items[k]);
+            var where = LivePosition?.Invoke();
+            if (where.HasValue)
+            {
+                s.Level = where.Value.level;
+                s.X = where.Value.position.x;
+                s.Y = where.Value.position.y;
+                s.Angle = Mathf.RoundToInt(Mathf.Repeat(where.Value.yaw, 360f)) % 360;
+            }
+            foreach (var kv in Levels)
+                if (Base.Levels.TryGetValue(kv.Key, out var file))
+                    file.SetFloorItems(kv.Value.Select(it => new SavedFloorItem { Type = it.Type, X = SaveDat.Fixed(it.Position.x), Y = SaveDat.Fixed(it.Position.y) }).ToList());
+            try
+            {
+                Base.Write(SaveFolderPath);
+                BaseIsOwn = true;
+            }
+            catch (IOException e) { Debug.LogError($"[PROGRESS] could not write {SaveFolderPath}: {e.Message}"); }
+            return missing;
+        }
+
+        void WriteSideFile(List<int> notInSaveFolder)
+        {
             var b = new StringBuilder();
             b.Append("{\n");
             b.Append($"  \"version\": {Version},\n");
             b.Append($"  \"game\": {Quote(Game)},\n");
             b.Append($"  \"saved\": \"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}\",\n");
+            b.Append("  \"note\": \"The save is the game-format folder saves/<game>/SAVE00 next to this file. This is a readable copy, plus the shared inventory and levels the save folder has no level file for.\",\n");
             b.Append($"  \"plot_flags\": {Ints(Flags.OrderBy(f => f))},\n");
             b.Append($"  \"inventory\": {Ints(Inventory)},\n");
             b.Append("  \"party\": [");
-            b.Append(string.Join(",", Party.Select(c => $"\n    {{\"slot\": {c.Slot}, \"name\": {Quote(c.Name)}, \"items\": {Ints(c.Items)}}}")));
-            b.Append(Party.Count > 0 ? "\n  ],\n" : "],\n");
+            var party = LiveParty?.Party.Select((c, i) => (c, i)).Where(t => !t.c.IsEmpty).ToList();
+            if (party != null)
+                b.Append(string.Join(",", party.Select(t => $"\n    {{\"slot\": {t.i}, \"name\": {Quote(t.c.Name)}, \"items\": {Ints(t.c.Items)}}}")));
+            b.Append(party != null && party.Count > 0 ? "\n  ],\n" : "],\n");
             b.Append("  \"levels\": [");
             b.Append(string.Join(",", Levels.Select(kv =>
             {
@@ -202,10 +319,10 @@ namespace DreamForge.Interaction
                     string cell = w > 0 ? $", \"cell\": {Mathf.FloorToInt(it.Position.y) * w + Mathf.FloorToInt(it.Position.x)}" : "";
                     return $"\n        {{\"type\": {it.Type}, \"x\": {Num(it.Position.x)}, \"y\": {Num(it.Position.y)}{cell}}}";
                 });
-                return $"\n    {{\"level\": {kv.Key}, \"floor\": [{string.Join(",", items)}{(kv.Value.Count > 0 ? "\n    " : "")}]}}";
+                bool inFolder = !notInSaveFolder.Contains(kv.Key);
+                return $"\n    {{\"level\": {kv.Key}, \"in_save_folder\": {(inFolder ? "true" : "false")}, \"items\": [{string.Join(",", items)}{(kv.Value.Count > 0 ? "\n    " : "")}]}}";
             })));
             b.Append(Levels.Count > 0 ? "\n  ]" : "]");
-            // version 2 entries whose level hasn't been loaded since: kept so they aren't lost
             if (oldPickedUp.Count > 0)
                 b.Append(",\n  \"picked_up\": [" + string.Join(", ", oldPickedUp.Select(k => $"{{\"level\": {k.level}, \"spawn\": {k.spawn}}}")) + "]");
             if (oldDropped.Count > 0)
@@ -219,95 +336,33 @@ namespace DreamForge.Interaction
             catch (IOException e) { Debug.LogError($"[PROGRESS] could not write {FilePath}: {e.Message}"); }
         }
 
-        void SnapshotParty()
-        {
-            Party.Clear();
-            for (int i = 0; i < LiveParty.Party.Length; i++)
-            {
-                var c = LiveParty.Party[i];
-                if (c.IsEmpty) continue;
-                Party.Add(new PartySlots { Slot = i, Name = c.Name, Items = (int[])c.Items.Clone() });
-            }
-        }
-
-        /// <summary>Forgets everything and deletes the file. Levels already loaded keep their state until Play restarts.</summary>
+        /// <summary>Forgets everything: deletes the side file and the remake's save folder, and saves nothing more
+        /// this session. The next Play starts from the game folder's save.</summary>
         public void Clear()
         {
             Flags.Clear();
             Inventory.Clear();
             Levels.Clear();
-            Party.Clear();
+            oldParty.Clear();
             oldPickedUp.Clear();
             oldDropped.Clear();
-            try { if (File.Exists(FilePath)) File.Delete(FilePath); }
-            catch (IOException e) { Debug.LogError($"[PROGRESS] could not delete {FilePath}: {e.Message}"); }
-            Debug.Log($"[PROGRESS] cleared ({FilePath})");
-        }
-
-        // ---- putting it back ----
-
-        /// <summary>Restores the saved shared inventory into <paramref name="inventory"/> (when Play starts, before any level).</summary>
-        public void ApplyTo(Inventory inventory)
-        {
-            foreach (int i in Inventory) inventory.Add(i);
-        }
-
-        /// <summary>
-        /// The party's save was read: puts the saved item slots back into each party member with the same slot and
-        /// name (a different save's party is left alone), and from then on saves the party's slots.
-        /// </summary>
-        public void ApplyTo(SaveGame party)
-        {
-            int restored = 0, skipped = 0;
-            foreach (var s in Party)
+            Base = null;
+            cleared = true;   // nothing more is saved this session: the next Play starts from the game folder's save
+            try
             {
-                if (s.Slot < 0 || s.Slot >= party.Party.Length) { skipped++; continue; }
-                var c = party.Party[s.Slot];
-                if (c.IsEmpty || c.Name != s.Name) { skipped++; continue; }
-                Array.Copy(s.Items, c.Items, Character.ItemSlots);
-                restored++;
+                if (File.Exists(FilePath)) File.Delete(FilePath);
+                if (Directory.Exists(SaveFolderPath)) Directory.Delete(SaveFolderPath, true);
             }
-            if (restored + skipped > 0)
-                Debug.Log($"[PROGRESS] party item slots put back for {restored} members" +
-                          (skipped > 0 ? $", {skipped} saved members not in this party (left as the save has them)" : ""));
-            LiveParty = party;
-        }
-
-        /// <summary>
-        /// Level <paramref name="level"/> was just read: if its items changed in an earlier session, its floor
-        /// list replaces the item spawns; then its changes are recorded. Runs before the level is built.
-        /// </summary>
-        public void ApplyTo(int level, LevelPlay play)
-        {
-            widths[level] = play.Level.Width;
-            if (Levels.TryGetValue(level, out var floor))
-            {
-                play.SetFloorItems(floor.Select(it => (it.Type, it.Position)));
-                Debug.Log($"[PROGRESS] level {level}: the saved floor list replaces the item spawns ({floor.Count} items)");
-            }
-            else if (oldPickedUp.Any(k => k.level == level) || oldDropped.Any(d => d.level == level))
-            {
-                // a version 2 file: take the picked-up spawns away, add the drops, and keep the result as a floor list
-                var picked = new HashSet<int>(oldPickedUp.Where(k => k.level == level).Select(k => k.spawn));
-                var list = play.FloorItems.Where(it => !picked.Contains(it.SpawnIndex))
-                               .Select(it => (it.Type, it.Position)).ToList();
-                list.AddRange(oldDropped.Where(d => d.level == level).Select(d => (d.item.Type, d.item.Position)));
-                play.SetFloorItems(list);
-                oldPickedUp.RemoveWhere(k => k.level == level);
-                oldDropped.RemoveAll(d => d.level == level);
-                Record(level, play);
-                Debug.Log($"[PROGRESS] level {level}: version 2 entries turned into a floor list ({list.Count} items)");
-            }
-            play.ItemTaken += _ => Record(level, play);
-            play.ItemDropped += _ => Record(level, play);
+            catch (IOException e) { Debug.LogError($"[PROGRESS] could not delete the saved progress: {e.Message}"); }
+            Debug.Log($"[PROGRESS] cleared ({FilePath} and {SaveFolderPath})");
         }
 
         // ---- changes (each one saves) ----
 
-        /// <summary>An item was picked up from or dropped on the level: its whole floor list is saved again.</summary>
+        /// <summary>An item was picked up from or dropped on the level: its whole item list is saved again.</summary>
         void Record(int level, LevelPlay play)
         {
-            Levels[level] = play.FloorItems.Select(it => new FloorItem { Type = it.Type, Position = Fixed(it.Position) }).ToList();
+            Levels[level] = play.SavedItems.Select(it => new FloorItem { Type = it.Type, Position = Fixed(it.Position) }).ToList();
             Save();
         }
 
