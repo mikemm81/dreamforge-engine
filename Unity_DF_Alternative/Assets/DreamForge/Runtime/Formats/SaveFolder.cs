@@ -242,10 +242,34 @@ namespace DreamForge.Formats
             Array.Copy(raw, h0, head, 0, head.Length);
             Put16(head, SavedMarkAt, 1);
             o.Write(head, 0, head.Length);
-            // cell records: the columns, the moving-doors byte (0), then a second set of w empty column lists
+            // cell records: the columns without their doors, the moving-doors byte (0), then the doors as a second
+            // set of w column lists (the game moves every door there when it reads a level from LEVELS.DAT)
             offsets[RecordsSection] = (int)o.Length;
-            o.Write(raw, cols, colsEnd - cols);
-            o.Write(new byte[1 + 2 * w], 0, 1 + 2 * w);
+            var first = new MemoryStream();
+            var doors = new MemoryStream();
+            for (int x = 0, q = cols; x < w; x++)
+            {
+                int n = BitConverter.ToInt16(raw, q);
+                q += 2;
+                var keep = new List<int>();
+                var door = new List<int>();
+                for (int i = 0; i < n; i++, q += CellRecordSize) (raw[q] == DoorKind ? door : keep).Add(q);
+                WriteColumn(first, raw, keep);
+                WriteColumn(doors, raw, door);
+            }
+            first.WriteTo(o);
+            o.WriteByte(0);
+            doors.WriteTo(o);
+            // and enables every exit (flag 4): seen on all 8 exits of levels 0, 1 and 18
+            var built = o.GetBuffer();
+            for (int q = offsets[RecordsSection], s = 0; s < 2; s++, q++)   // q++ steps over the moving-doors byte
+                for (int x = 0; x < w; x++)
+                {
+                    int n = BitConverter.ToInt16(built, q);
+                    q += 2;
+                    for (int i = 0; i < n; i++, q += CellRecordSize)
+                        if (built[q] == ExitKind) built[q + 1] |= EnabledFlag;
+                }
             // NPCs: positions, then records
             offsets[NpcSection] = (int)o.Length;
             var spawn = ReadSpawns(raw, npcAt, nNpc);
@@ -315,6 +339,59 @@ namespace DreamForge.Formats
             var b = o.ToArray();
             for (int i = 0; i < Sections; i++) Put32(b, 1 + 4 * i, offsets[i]);
             return new LevelSave(number, b);
+        }
+
+        static void WriteColumn(MemoryStream o, byte[] raw, List<int> at)
+        {
+            o.WriteByte((byte)at.Count);
+            o.WriteByte((byte)(at.Count >> 8));
+            foreach (int q in at) o.Write(raw, q, CellRecordSize);
+        }
+
+        // ---- doors (docs/formats/saves.md, "Cell records") ----
+
+        public const int CellRecordSize = 16, DoorKind = 1, DoorPositionAt = 6, ExitKind = 8;
+        const byte EnabledFlag = 4;
+        /// <summary>A door's position byte: 8 closed (as in LEVELS.DAT), 0 fully open (seen in the game).</summary>
+        public const int DoorClosed = 8, DoorOpen = 0;
+
+        /// <summary>Every cell record of the file: offset, which set (0 or 1), column. Doors are in set 1.</summary>
+        public IEnumerable<(int at, int set, int column)> CellRecords()
+        {
+            int w = Width, q = Offset(RecordsSection), end = SectionEnd(RecordsSection);
+            for (int set = 0; set < 2; set++)
+            {
+                if (set == 1) q++;   // the moving-doors byte
+                for (int x = 0; x < w; x++)
+                {
+                    if (q + 2 > end) throw new InvalidDataException($"LEV{Number:000}.DAT: cell records run past their section");
+                    int n = BitConverter.ToInt16(Bytes, q);
+                    q += 2;
+                    for (int i = 0; i < n; i++, q += CellRecordSize) yield return (q, set, x);
+                }
+            }
+        }
+
+        /// <summary>Door position (0 open … 8 closed) by cell (x, y), from the door records in either set.</summary>
+        public Dictionary<(int x, int y), int> DoorPositions()
+        {
+            var d = new Dictionary<(int, int), int>();
+            foreach (var r in CellRecords())
+                if (Bytes[r.at] == DoorKind) d[(Bytes[r.at + 5], Bytes[r.at + 4])] = Bytes[r.at + DoorPositionAt];
+            return d;
+        }
+
+        /// <summary>Sets the position byte of the door at each given cell; returns how many doors were found.</summary>
+        public int SetDoorPositions(IReadOnlyDictionary<(int x, int y), int> positions)
+        {
+            int found = 0;
+            foreach (var r in CellRecords().ToList())
+                if (Bytes[r.at] == DoorKind && positions.TryGetValue((Bytes[r.at + 5], Bytes[r.at + 4]), out int p))
+                {
+                    Bytes[r.at + DoorPositionAt] = (byte)p;
+                    found++;
+                }
+            return found;
         }
 
         struct Spawn { public int Type, X, Y, Facing; }

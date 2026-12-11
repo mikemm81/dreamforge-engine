@@ -68,6 +68,27 @@ namespace DreamForge.Interaction
         /// <summary>Levels whose items changed: level number to its whole item list, in the game's order.</summary>
         public readonly SortedDictionary<int, List<FloorItem>> Levels = new SortedDictionary<int, List<FloorItem>>();
         readonly Dictionary<int, int> widths = new Dictionary<int, int>();
+        /// <summary>Each level's play state this session (doors are read from it when saving).</summary>
+        readonly Dictionary<int, LevelPlay> plays = new Dictionary<int, LevelPlay>();
+
+        /// <summary>
+        /// GUESSED threshold: a stored door position below 4 counts as open. The game was seen to write 8 for a
+        /// closed door and 0 for an open one; positions in between are a door caught moving.
+        /// </summary>
+        static bool DoorIsOpen(int position) => position < 4;
+
+        /// <summary>The doors of every level played this session, by cell: true = open (or opening).</summary>
+        Dictionary<int, Dictionary<Vector2Int, bool>> DoorStates()
+        {
+            var all = new Dictionary<int, Dictionary<Vector2Int, bool>>();
+            foreach (var kv in plays)
+            {
+                var states = new Dictionary<Vector2Int, bool>(kv.Value.SavedDoorStates);
+                foreach (var d in kv.Value.Doors) if (d.Value != null) states[d.Key] = d.Value.WantsOpen;
+                if (states.Count > 0) all[kv.Key] = states;
+            }
+            return all;
+        }
         readonly List<PartySlots> oldParty = new List<PartySlots>();
         readonly HashSet<(int level, int spawn)> oldPickedUp = new HashSet<(int, int)>();
         readonly List<(int level, FloorItem item)> oldDropped = new List<(int, FloorItem)>();
@@ -228,8 +249,14 @@ namespace DreamForge.Interaction
         public void ApplyTo(int level, LevelPlay play)
         {
             widths[level] = play.Level.Width;
+            plays[level] = play;
             if (Base != null && Base.Levels.TryGetValue(level, out var file))
             {
+                // doors: the loader builds them after this, opening those marked open here
+                int open = 0;
+                foreach (var d in file.DoorPositions())
+                    if (DoorIsOpen(d.Value)) { play.SavedDoorStates[new Vector2Int(d.Key.x, d.Key.y)] = true; open++; }
+                if (open > 0) Debug.Log($"[PROGRESS] level {level}: {open} door(s) open in the save's LEV{level:000}.DAT");
                 play.SetItems(file.FloorItems().Select(it => (it.Type, new Vector2((float)it.GridX, (float)it.GridY))));
                 Debug.Log($"[PROGRESS] level {level}: items from the save's LEV{level:000}.DAT ({file.ItemCount}, {play.CarriedItems} of them carried by NPCs)");
             }
@@ -270,8 +297,11 @@ namespace DreamForge.Interaction
         List<int> WriteSaveFolder()
         {
             if (Base == null) return Levels.Keys.ToList();
-            // a changed level the base save has no file for gets the file the game would have written on arrival
-            foreach (int l in Levels.Keys)
+            var doorStates = DoorStates();
+            // a changed level (items, or a door that isn't closed) the base save has no file for gets the file the
+            // game would have written on arrival
+            var changed = Levels.Keys.Concat(doorStates.Where(kv => kv.Value.Values.Any(open => open)).Select(kv => kv.Key)).Distinct();
+            foreach (int l in changed)
                 if (!Base.Levels.ContainsKey(l))
                     try { var fresh = FreshLevel?.Invoke(l); if (fresh != null) Base.Levels[l] = fresh; }
                     catch (InvalidDataException e) { Debug.LogWarning($"[PROGRESS] level {l}: no level file built: {e.Message}"); }
@@ -294,6 +324,20 @@ namespace DreamForge.Interaction
             foreach (var kv in Levels)
                 if (Base.Levels.TryGetValue(kv.Key, out var file))
                     file.SetFloorItems(kv.Value.Select(it => new SavedFloorItem { Type = it.Type, X = SaveDat.Fixed(it.Position.x), Y = SaveDat.Fixed(it.Position.y) }).ToList());
+            foreach (var kv in doorStates)
+                if (Base.Levels.TryGetValue(kv.Key, out var file))
+                {
+                    // a door keeps its stored byte while it is on the same side of half open; otherwise 0 or 8
+                    var stored = file.DoorPositions();
+                    var set = new Dictionary<(int x, int y), int>();
+                    foreach (var d in kv.Value)
+                    {
+                        var key = (d.Key.x, d.Key.y);
+                        if (!stored.TryGetValue(key, out int was) || DoorIsOpen(was) != d.Value)
+                            set[key] = d.Value ? LevelSave.DoorOpen : LevelSave.DoorClosed;
+                    }
+                    if (set.Count > 0) file.SetDoorPositions(set);
+                }
             try
             {
                 Base.Write(SaveFolderPath);

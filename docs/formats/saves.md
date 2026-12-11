@@ -80,14 +80,28 @@ On level 0 of the other save, the 27 items are the 27 spawns of `LEVELS.DAT` in 
 
 So **the floor list is the whole truth**. The game does not mark picked-up spawns; it deletes them from the list. A dropped item is added at the end, with its exact position. There is no stable id: an item's index changes when one before it is taken.
 
-#### Cell records *(checked against data)*
+#### Cell records and doors *(checked in the game)*
 
-First come the `LEVELS.DAT` column lists (for each column, `s16 n` then `n` × 16-byte records). Then a byte (0 in every file seen; levels.md calls it "moving doors"), then a second set of *width* column lists in the same form. An untouched level has *width* empty lists there (2 × width zero bytes).
+The layout:
+1. A first set of *width* column lists (for each column, `s16 n` then `n` × 16-byte records): every record except the doors.
+2. A byte, 0 in every file seen (levels.md calls it "moving doors").
+3. A second set of *width* column lists in the same form: the **doors** (kind 1), each under its own column, in their `LEVELS.DAT` order.
 
-What moves between them:
-- On level 0 of the user's quick save, four kind-1 records (`01 01 00 00 x y 08 …`) were missing from their columns. They were found in the second set, under the same columns, unchanged.
-- Kind-1 records are probably one-shot triggers the party has used *(likely)*.
-- A door record (kind 8) that has been used gets 0x04 in its second byte (4 doors seen).
+When the game reads a level from `LEVELS.DAT`:
+- it moves every door into the second set: all 43 on level 18, and the 4 on level 0;
+- it sets flag 4 (enabled) on every exit (kind 8): all 8 exits of levels 0, 1 and 18.
+
+A level read back from a level file keeps its records as stored.
+
+**Door state.** A door's state is its position byte (+6).
+- In `LEVELS.DAT` it is 8 (closed).
+- On level 18, stepping onto the floor trigger before the portcullis at (2, 5) raised it, and the next quick save had 0 there. That was the only change in the cell records.
+- The remake reads a position below 4 as open *(guessed threshold; 1–7 would be a door caught moving)*. It writes 0 or 8.
+
+Both directions were checked, each a quick save (sandbox only):
+- **Remake → game.** The remake opened the door the same way in Play and saved. In the game the portcullis was up, and the game's next quick save kept position 0 with byte-identical cell records.
+- **Game → remake.** The game's own save with the door open, given to the remake, opened that door in Play and no other.
+- **Closing.** Closing the door in the remake and saving changed exactly one byte of the game's file, the position, to 8.
 
 #### NPCs *(checked against data and in the game)*
 
@@ -146,13 +160,13 @@ On level 0, all 133 objects of the user's quick save are exactly as these rules 
 
 `LevelSave.FromLevel` builds the file the game would write for a level straight after reading it from `LEVELS.DAT`. It sets out the parts in sequence, because the `LEVELS.DAT` prefix can't be trusted:
 - header (0x81A set to 1) and cells unchanged
-- cell records with the empty second set
+- cell records with the doors moved to the second set and every exit enabled, as the game does
 - NPCs, objects and items as above from the spawns, with frame, tick count and the +36/+38 words at 0
 - triggers unchanged
 - automap all unseen
 
 The checks:
-- **Against data.** It builds all 56 levels of M. For level 1 and level 0 it gives the size of every section of the game's own files. The items and triggers are identical, and so are level 0's objects. Every other difference is run-time state: seen bits, the automap, used records and doors, frames and tick counts, NPCs that walked, and level 1's +12. The check is `SaveFolderChecks.FreshLevel`.
+- **Against data.** It builds all 56 levels of M. For levels 0, 1 and 18 it gives the size of every section of the game's own fresh files, and the cell records, items and triggers are byte-identical (level 0's objects too). Every other difference is run-time state: seen bits, the automap, frames and tick counts, NPCs that walked, and level 1's object +12. The check is `SaveFolderChecks.FreshLevel`.
 - **In the game.** A copy of the quick start (no level files) was given a built `LEV000.DAT` with one helm (type 163) added to its floor at (30.5, 15.6). The party stood at the inn door. Walking out took it to level 0 at (30.5, 14.5), and the helm lay ahead. The game's next quick save had a `LEV000.DAT` whose cell records, objects, items (with the helm) and triggers were byte-identical to the built file. The header and automap differed only where the party had looked, and the NPCs only in frames, tick counts and the 0x02 flag bit above.
 
 The remake now uses this when it saves a level whose items changed and the save it started from has no file for that level (`ProgressSave`, through `LevelLoader.FreshSavedLevel`). 
