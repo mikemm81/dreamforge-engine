@@ -1,0 +1,109 @@
+# The lab: recording the original game while it's played
+
+Black-box observation of the original *Menzoberranzan* in DOSBox-X, to settle what the remake has to match in combat: how monsters move and attack, to-hit and damage, party damage and death, and later spells. Nothing here reads the game's program. The tools only read the emulated PC's RAM and the player's inputs while the game runs.
+
+**Nothing from the lab goes into the repo:** no game files, saves, recordings or video. Findings go into `docs/formats/` in words, marked *seen in the game* or *guessed*.
+
+## Folders (outside the repo)
+
+| Folder | What it holds |
+|---|---|
+| `<lab>\master\` | A copy of the sandbox game folder, with a `LAB_MASTER.txt` marker. Runs copy from it; nothing writes to it. It is never the real game folder: the launcher refuses a folder without the marker. |
+| `<lab>\runs\<time>-<name>\game\` | The fresh copy one run plays on. Saves made in the run land here. |
+| `<lab>\runs\<time>-<name>\rec\events.jsonl` | The recording (below). |
+| `<lab>\runs\<time>-<name>\capture\` | Video of the run (DOSBox-X's own AVI). |
+| `<lab>\Play.cmd` | Starts a play run. It is a local file with this machine's paths, and isn't in the repo. |
+
+The master's slot 10 is a lab save named **LAB: GNOLL FIGHT LEVEL 4**: the party on level 4 next to a gnoll, the "before" save of the kill test in [formats/saves.md](formats/saves.md#killed-and-moved-npcs-seen-in-the-game).
+
+## Tools (`tools/lab/`)
+
+- **`lab-run.ps1 -Lab <lab> -DosboxX <exe> -CdImage <game.gog> -Name <label> [-Mode play|drive] [-NoRecord] [-NoVideo]`**
+  1. Copies `master` to a new run folder.
+  2. Writes a DOSBox-X config for it, with the same machine as the old DOSBox setup: S3 SVGA, 16 MB, cycles auto, SB16 at 220/7/1/5.
+  3. Starts DOSBox-X and the recorder.
+  - **`play`** (the default) is for a person:
+    - The mouse is captured with a click into the window, and Ctrl+F10 frees it.
+    - Sound is on.
+    - The game runs under DOSBox-X's `DX-CAPTURE /V`, which records video for as long as it runs.
+    - The script waits until DOSBox-X closes, then deletes the memory file.
+  - **`drive`** is for scripted tests (no capture, no sound). See *Status* for why it doesn't work.
+- **`recorder.ps1` + `LabRecorder.cs`** are started by `lab-run.ps1` and stop when DOSBox-X closes.
+  - **Memory:** DOSBox-X keeps the emulated RAM in a file (`memory file=` in the config), and the recorder reads that file 10 times a second.
+  - **Input:** it reads mouse buttons and keys 100 times a second, only while the DOSBox-X window is in front.
+
+### What the recorder finds and logs
+
+Tables are found from their contents, not from fixed addresses. The search runs every 3 seconds, so tables that appear after a load or a level change are found too. A table that stops matching is dropped.
+
+| Table | How it is recognised |
+|---|---|
+| `npc` | At least 3 records of 0x2E bytes in a row, each with 0xD4 at +18, 0xFF ×6 at +40, type 0–511 and angle under 360: the `LEVnnn.DAT` NPC record ([saves.md](formats/saves.md#npcs-checked-against-data-and-in-the-game)). |
+| `chars` | Records of 0x41C bytes in a row laid out like `SAVE.DAT`'s characters ([saves.md](formats/saves.md#character-record)): a name of 2–15 characters, hit points no higher than the maximum, race 0–8, classes 0–5 or none, alignment up to 8, base AC 10, level 1–40, and all 12 ability values 3–25. Empty slots count. |
+
+`events.jsonl` holds one JSON object per line. `t` is milliseconds since the recorder started, and `k` is the kind of event:
+
+| `k` | Fields | What it is |
+|---|---|---|
+| `start` | `wall`, `hz` | The recorder started: clock time and samples a second |
+| `found` | `tab`, `what`, `at`, `n` | A table found: its id, kind, place in guest RAM and record count. Its records follow as `rec`. |
+| `rec` | `tab`, `i`, `hex` | A whole record |
+| `d` | `tab`, `i`, `ch` | A record changed: `ch` is a list of `[offset, "hex"]` pieces, the new bytes only |
+| `resize` | `tab`, `n` | A table gained or lost records |
+| `lost` | `tab` | A table no longer matches where it was (a load or a level change) |
+| `key` | `vk`, `down` | A key pressed or released (Windows key code) |
+| `mouse` | `b`, `down`, `x`, `y` | A mouse button pressed or released: 1 left, 2 right, 4 middle; `x`, `y` in window pixels |
+| `capture` | `file` | A new file in the capture folder (a video started) |
+| `end` | | The recorder stopped |
+
+**Sizes**
+- **The recording:** small *(estimated: 1–5 MB an hour)*, because only changed bytes are written.
+- **Video** *(measured)*: about 21 MB for the 50-second intro movie, the worst case. Play should be about 10–25 MB a minute, so a 15-minute session is a few hundred MB. Delete old runs when they've been looked at.
+- **The memory file:** 16 MB while a run is open, deleted afterwards.
+
+## Status *(2026-12-11)*
+
+**Checked**
+- **Debugger:** the DOSBox-X build in use (2026.12.01, 64-bit) has it. The Debug menu is there and the binary holds its commands.
+- **Copies:** each run plays a fresh copy, and the real game folder is only used for the CD image, which is read-only.
+- **The recorder:** it reads the memory file live and stops itself when DOSBox-X closes.
+  - At the title screen it finds one `chars` table: the game's 8 built-in characters (Drizzt among them), in the `SAVE.DAT` layout.
+  - Neither the NPC table nor the party has been seen in memory yet. That needs a loaded save: the first session below.
+- **Video:** `DX-CAPTURE /V` records the whole run. The game runs as two programs, so there are two files (`code_000.avi`, which is short, then `code_001.avi`).
+- **Intro:** the opening movie can't be skipped (Esc only skips the first title screens). It takes about 2–3 minutes before the title menu.
+
+**Not working: scripted input (`drive`).** Keys and clicks posted to the DOSBox-X window reach the game only while that window is in front:
+- In the 64-bit SDL1 build, nothing posted reached the game.
+- In the SDL2 build, a posted click went through once while its window was in front, but nothing did once another program was in front.
+
+Driving it would mean taking over the real mouse and keyboard, so the kill test is repeated by hand (session 0 below). The old DOSBox setup stays for scripted tests.
+
+## Sessions to play
+
+**Every session**
+1. Double-click `Play.cmd` in the lab folder and type the session name from the list (`kill`, `approach`, …).
+2. Wait for the title menu (2–3 minutes; Esc skips the first screens).
+3. Click in the window to give the game the mouse. Ctrl+F10 frees it again.
+4. **Continue Game**, then load slot 10, **LAB: GNOLL FIGHT LEVEL 4**.
+5. Do the session's steps.
+6. Close the DOSBox-X window, which ends the recording and the video, and press a key in the black window.
+7. In the run's folder (`runs\<time>-<name>\`), write `notes.txt` with anything you noticed: a message on screen, something odd. One line is enough.
+
+Every session starts from a fresh copy, so nothing you do carries over to the next one or to your real saves.
+
+**What helps most**
+- **Keep to the steps.** A session that does one thing is easier to read than a long one that mixes things.
+- **Messages matter.** Video catches the combat messages, but if you see one that matters ("… IS KNOCKED OUT"), note it with roughly when.
+- **Repeat if in doubt.** If something goes wrong (wrong click, wrong save), close and start the session again; the extra run costs nothing.
+
+| # | Name | Steps | What it settles |
+|---|---|---|---|
+| 0 | `kill` | **The kill test.** Don't move. Attack the gnoll in front: click the fighter's weapon, then the gnoll; then the cleric's weapon, then the gnoll. Keep going until it dies, plus any other gnoll or bugbear that comes up. Then press **S** (quick save) and close. | That DOSBox-X behaves like plain DOSBox: the quick save is compared with the earlier one. It also shows where the NPC table and the party are in memory. **Play this first** and tell me when it's done; the rest wait on it. |
+| 1 | `approach` | Don't touch anything for 2 minutes. Let the monsters come and attack. If a character is knocked out before the 2 minutes are up, stop there. | How monsters notice the party and close in, how often they attack, their to-hit and damage, and what happens to party hit points. |
+| 2 | `flee` | Turn your back on the gnoll and walk away 4–5 squares, stop, and wait 20 seconds. Do it 3 times, in different directions. | Whether and how monsters follow, how fast, and when they give up. |
+| 3 | `fighter` | Attack with the **fighter only**, clicking again as soon as the weapon is ready, for as long as there is a monster in reach (aim for 30+ swings; reload slot 10 inside the session if all are dead). | The fighter's to-hit and damage, and the weapon's recovery time. 30+ swings are needed to tell the dice apart. |
+| 4 | `each` | Same as 3, but take turns with every party member that has a weapon, 10+ swings each. | To-hit and damage per character, weapon and strength. |
+| 5 | `hits` | Turn so the gnoll is beside or behind you, then don't fight back. Let the party be hit until one character is knocked out or dies. | Party damage, knock-out and death, and when the game says so. |
+| 6 | `rest` | Fight as in 1 until the monsters are dead, then rest (the game's rest/camp) until the party is healed or the game stops you. | How resting heals, and how long it takes. |
+
+**Later, not yet:** spells. A spell checklist needs a save with spells memorized, and comes once melee is understood.
