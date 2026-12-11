@@ -109,6 +109,15 @@ Tables are found from their contents, not from fixed addresses. The search runs 
     - **Weapon ready time:** +0x18B (right hand) and +0x18F (left hand) are set when a weapon is used and cleared when it's ready again. The value grows through the session (0x1D7 … 0x551), so it looks like a clock reading for when the weapon is ready, on a clock that runs about 17 a second *(estimated from the recording)*.
     - **Damage numbers on the portrait:** +0x2B7, +0x2BB and +0x2BF are paired with the bytes at +0x2C3, +0x2C7 and +0x2CB. The first slot holds right-hand damage dealt, the second left-hand damage dealt, and the third damage taken. Each value matched a monster's or the character's hit-point drop in the same sample (for example 9 and 8 for the bugbear's 16 → 7 → −1, and 2, 4, 7, 4 for the fighter's 17 → 15 → 11 → 4 → 0). Each value is cleared about a second later.
     - **Experience:** awarded at each kill, at +0x26 (and +0x2A for the fighter/mage's second class).
+  - **Two ways to attack** *(seen in the video frames at each click)*:
+    - **Clicking a weapon:** the hand boxes above each portrait hold the equipped weapons. Clicking one attacks at once, with no second click.
+      - At 62.8 s the cursor is on the cleric's mace box, and the box shows a hit burst with "8". In the same sample the bugbear went 7 → −1, and the cleric's right-hand ready time was set.
+    - **Clicking the monster:** over a monster in the 3D view, the cursor changes from the pointing hand to a red-bladed sword. Clicking then attacks: "DULCINEAO SWINGS AT GNOLL AND MISSES." (82.2 s, 85.6 s).
+      - Both times it was the fighter who swung: his ready time was set in the same sample.
+      - Which character's weapon a monster click uses when several are ready is *not known*. The guess is the first ready weapon in party order.
+    - **Weapon boxes while recovering:** a weapon's box goes dark until it's ready again. On a hit it shows a burst with the damage (9, 8, 12). These match the record's damage and ready-time fields above.
+    - The earlier scripted test in plain DOSBox clicked a weapon and then the monster. That second click wasn't needed.
+  - **Mouse positions** in the recording are of no use while the game has the mouse (Ctrl+F10 not pressed): Windows reports the same clamped point for every click. The game's own cursor is in the video, and probably somewhere in RAM *(to find from the snapshots)*.
   - **Kill timing:** a monster's state goes to 3 when its hit points go to 0 or below. Flag 0x800 follows about 3 s later (gnoll 6: state 3 at 86.7 s, flag at 90.0 s), perhaps when the death animation ends *(guess)*.
   - **Night:** level 4 is outdoors, and the sky in slot 10 is a night sky. The save's clock field reads 21:00 (see [saves.md](formats/saves.md#menzoberranzan)).
     - The clock didn't visibly change in a 2-minute session.
@@ -152,6 +161,8 @@ Every session starts from a fresh copy, so nothing you do carries over to the ne
 | 7 | `night` | Fight as in 1 until the monsters are dead. Then save to slot 8, wait 5 minutes without doing anything, and save to slot 9. Then rest until the sky is light, or as long as the game lets you, and press **S**. Note the in-game time if the game shows it. | How fast the clock runs, and when and how night turns to day (the sky, the light, anything else). |
 | 8 | `spells` | Cast every spell the two characters have memorized, one at a time, on a gnoll where the spell asks for a target. Wait for each message before the next cast. | Which slot is which spell, and what each one does in the records (damage, held, lasting effects, their timers). Magic Missile, Light, Hold Person and Prayer were seen in session 0. |
 
+| 9 | `attack` | Don't move. Take turns: click the fighter's weapon box, wait for it to be ready, then click the gnoll itself. Do that 5 times. Then do the same with the cleric's weapon and the gnoll 5 times. Then, with **both** weapons ready, click the gnoll 5 times. Also move the cursor across the gnoll and off it a few times slowly, and once over a monster that is far away. | Who attacks when the monster is clicked; whether the sword cursor shows only for a monster in reach; and that the two ways do the same thing. |
+
 **Every session:** if you remember, press **S** before closing. It costs nothing and gives a file to check the recording against.
 
-Sessions 1–5 and 8 can be played in any order. 6 and 7 are longer.
+Sessions 1–5, 8 and 9 can be played in any order. 6 and 7 are longer.
