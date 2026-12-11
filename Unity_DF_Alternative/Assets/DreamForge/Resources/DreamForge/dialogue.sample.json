@@ -1,0 +1,41 @@
+[
+  {
+    "id": "sample_innkeeper",
+    "speaker": "Innkeeper",
+    "nodes": [
+      {
+        "id": "start",
+        "text": "SAMPLE LINE. This conversation comes from dialogue.sample.json, a placeholder. Put the extracted dialogue.json in the folder named by 'menzo.extracted' in data-path.txt and it replaces this.",
+        "choices": [
+          { "text": "How does a conversation pick its next line?", "next": "branching" },
+          { "text": "Which characters can I talk to?", "next": "matching" },
+          { "text": "Goodbye.", "next": null }
+        ]
+      },
+      {
+        "id": "branching",
+        "text": "SAMPLE LINE. Each choice names the id of the node it leads to in its \"next\" field. A null or missing \"next\" ends the conversation.",
+        "choices": [
+          { "text": "Back to the start.", "next": "start" },
+          { "text": "Goodbye.", "next": null }
+        ]
+      },
+      {
+        "id": "matching",
+        "text": "SAMPLE LINE. A character gets the conversation whose \"speaker\" is its name, or whose \"npc_type\" field is its NPC type number. This node has no choices, so the box offers End."
+      }
+    ]
+  },
+  {
+    "id": "sample_unused",
+    "speaker": "Sample Speaker",
+    "npc_type": -1,
+    "nodes": [
+      {
+        "id": "start",
+        "text": "SAMPLE LINE. Nobody in the game matches this entry; it shows the \"npc_type\" field.",
+        "choices": []
+      }
+    ]
+  }
+]

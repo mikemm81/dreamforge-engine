@@ -228,7 +228,8 @@ namespace DreamForge.World
             if (kb.cKey.wasPressedThisFrame) sheetVisible = !sheetVisible;
             if (kb.pKey.wasPressedThisFrame) panelVisible = !panelVisible;
             var digits = new[] { kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key };
-            for (int i = 0; i < digits.Length; i++)
+            // while a conversation is open, the number keys pick its choices instead
+            for (int i = 0; i < digits.Length && !Interaction.DialogueBox.AnyOpen; i++)
                 if (digits[i].wasPressedThisFrame && !save.Party[i].IsEmpty) { selected = i; sheetVisible = true; }
             FreeMouseWhileSheetOpen();
         }

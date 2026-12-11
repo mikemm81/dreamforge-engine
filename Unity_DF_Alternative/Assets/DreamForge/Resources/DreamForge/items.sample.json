@@ -1,0 +1,23 @@
+[
+  {
+    "id": 20,
+    "name": "Sample weapon (placeholder)",
+    "category": "weapon",
+    "weight": 4,
+    "damage": "sample",
+    "text": "SAMPLE TEXT from items.sample.json. The extracted items.json replaces this entry. Here \"id\" 20 is taken to be the OBJECTS.DAT item number."
+  },
+  {
+    "id": 1,
+    "name": "Sample container (placeholder)",
+    "category": "container",
+    "capacity": 6,
+    "text": "SAMPLE TEXT. Any field besides id, name and category (like \"capacity\" here) is shown as a stat when the item is examined."
+  },
+  {
+    "id": 31,
+    "name": "Sample shield (placeholder)",
+    "category": "armour",
+    "armour_class": 1
+  }
+]

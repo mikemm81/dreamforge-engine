@@ -325,7 +325,7 @@ namespace DreamForge.World
         /// </summary>
         const int ItemFloorRow = 127;
         /// <summary>NOT FROM DATA: how far in front of the player (in cells) E reaches for an item.</summary>
-        const float ItemReach = 1.0f;
+        public const float ItemReach = 1.0f;
         [NonSerialized] Level parsedLevel;
         [NonSerialized] LevelTextures levelTextures;
         [NonSerialized] LevelTextureCache textureCache;
@@ -365,6 +365,8 @@ namespace DreamForge.World
         /// <summary>Items carried, kept across levels.</summary>
         public Inventory Inventory => inventory;
         public ItemTypes ItemTypes => itemTypes;
+        /// <summary>NPCS.DAT (names, shapes, sizes), or null before it is read.</summary>
+        public NpcTypes NpcTypes => npcTypes;
         /// <summary>Game key in data-path.txt ("menzo").</summary>
         public string Game => game;
         /// <summary>The inspector's local data folder, or empty for data-path.txt.</summary>
@@ -402,6 +404,11 @@ namespace DreamForge.World
             if (GetComponent<GameFrame>() == null) gameObject.AddComponent<GameFrame>();
             if (GetComponent<PortraitEffects>() == null) gameObject.AddComponent<PortraitEffects>();
             if (GetComponent<MouseControls>() == null) gameObject.AddComponent<MouseControls>();
+            // Interaction layer (Runtime/Interaction): examine, talk, dialogue box. The card and box first: the
+            // Interactor finds them when it wakes.
+            if (GetComponent<Interaction.ItemExamineCard>() == null) gameObject.AddComponent<Interaction.ItemExamineCard>();
+            if (GetComponent<Interaction.DialogueBox>() == null) gameObject.AddComponent<Interaction.DialogueBox>();
+            if (GetComponent<Interaction.Interactor>() == null) gameObject.AddComponent<Interaction.Interactor>();
             LoadTextures();
             var party = GetComponent<PartyPanel>();
             var save = party.Load() ? party.Save : null;
@@ -1109,6 +1116,54 @@ namespace DreamForge.World
             return true;
         }
 
+        /// <summary>
+        /// The NPC whose sprite the mouse <paramref name="ray"/> points at within <paramref name="reachCells"/>
+        /// (horizontal), not hidden by a wall. For the talk cursor (Interaction.Interactor). NOT FROM DATA.
+        /// </summary>
+        public bool NpcTarget(Ray ray, float reachCells, out WorldNpc npc)
+        {
+            npc = null;
+            if (play == null || player == null) return false;
+            float reach = reachCells * cellSize, wallDist = float.MaxValue;
+            foreach (var h in Physics.RaycastAll(ray, reach * 2f).OrderBy(h => h.distance))
+            {
+                if (IsBlocker(h.collider) || h.collider.GetComponentInParent<FirstPersonController>() != null) continue;
+                wallDist = h.distance;
+                break;
+            }
+            float best = float.MaxValue;
+            foreach (var n in play.Npcs)
+            {
+                if (n.Sprite == null) continue;
+                if (!SpriteHit(n.Sprite.transform, ray, out float d) || d > wallDist || d >= best) continue;
+                if (HorizontalDistance(n.Sprite.transform.position) > reach) continue;
+                best = d;
+                npc = n;
+            }
+            return npc != null;
+        }
+
+        /// <summary>Whether <paramref name="c"/> is an object's or NPC's invisible blocker (not a wall).</summary>
+        public bool IsBlocker(Collider c) => blockersParent != null && c.transform.IsChildOf(blockersParent.transform);
+
+        /// <summary>
+        /// Whether a wall or closed door stands between world points <paramref name="from"/> and
+        /// <paramref name="to"/>, checked at the height of <paramref name="from"/> (blockers and the player don't count).
+        /// </summary>
+        public bool WallBetween(Vector3 from, Vector3 to)
+        {
+            to.y = from.y;
+            var d = to - from;
+            float len = d.magnitude;
+            if (len < 1e-4f) return false;
+            foreach (var h in Physics.RaycastAll(from, d / len, len))
+            {
+                if (IsBlocker(h.collider) || h.collider.GetComponentInParent<FirstPersonController>() != null) continue;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Whether <paramref name="ray"/> meets a drawn (not transparent) pixel of a sprite card.</summary>
         static bool SpriteHit(Transform t, Ray ray, out float dist)
         {
@@ -1143,7 +1198,12 @@ namespace DreamForge.World
             // A wall in reach first (switches, locks, examine spots), then an item in front of the player.
             var eye = player.Eye.transform;
             string wall = null;
-            if (Physics.Raycast(eye.position, eye.forward, out var hit, cellSize * 1.25f) && Mathf.Abs(hit.normal.y) <= 0.5f)
+            // Objects' and NPCs' blockers are round, not walls (their slanted normals have no wall face): skip them.
+            var hits = Physics.RaycastAll(eye.position, eye.forward, cellSize * 1.25f).OrderBy(h => h.distance)
+                              .Where(h => !IsBlocker(h.collider) && h.collider.GetComponentInParent<FirstPersonController>() == null);
+            var hit = hits.FirstOrDefault();
+            if (hit.collider != null && Mathf.Abs(hit.normal.y) <= 0.5f &&
+                (Mathf.Abs(hit.normal.x) > 0.9f || Mathf.Abs(hit.normal.z) > 0.9f))
             {
                 var c = WorldToCell(hit.point - hit.normal * 0.05f);
                 int face = LevelTextures.FaceTowards(Mathf.RoundToInt(hit.normal.x), Mathf.RoundToInt(hit.normal.z));

@@ -280,6 +280,13 @@ namespace DreamForge.World
         /// </summary>
         public WorldItem PickUp(Vector2 gridPos, Vector2 gridForward, float reach)
         {
+            var best = NearestItem(gridPos, gridForward, reach);
+            return best != null && Take(best) ? best : null;
+        }
+
+        /// <summary>The item <see cref="PickUp"/> would take, without taking it (null if none): also what the look label names.</summary>
+        public WorldItem NearestItem(Vector2 gridPos, Vector2 gridForward, float reach)
+        {
             WorldItem best = null;
             float bestD = float.MaxValue;
             foreach (var it in items)
@@ -291,7 +298,7 @@ namespace DreamForge.World
                 if (dist > 0.35f && Vector2.Dot(d / dist, gridForward.normalized) < 0.5f) continue;
                 if (dist < bestD) { bestD = dist; best = it; }
             }
-            return best != null && Take(best) ? best : null;
+            return best;
         }
 
         /// <summary>Picks up <paramref name="it"/> (the hand cursor clicked on it). False if it is already taken.</summary>

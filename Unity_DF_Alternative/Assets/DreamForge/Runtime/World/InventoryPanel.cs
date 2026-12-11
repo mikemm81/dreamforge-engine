@@ -21,7 +21,11 @@ namespace DreamForge.World
         public bool Visible { get => visible; set => visible = value; }
         public int Selected => selected;
 
+        Interaction.Interactor interactor;
+
         void Awake() => loader = GetComponent<LevelLoader>();
+
+        void Start() => interactor = GetComponent<Interaction.Interactor>();
 
         void Update()
         {
@@ -58,10 +62,14 @@ namespace DreamForge.World
             if (items.Count == 0) Line("(empty)", Color.gray);
             for (int i = 0; i < items.Count; i++)
             {
-                string name = loader.ItemTypes != null ? loader.ItemTypes.Name(items[i]).ToLowerInvariant() : $"item {items[i]}";
+                // names and categories from items.json (Interaction.ItemCatalog), else OBJECTS.DAT
+                string name = interactor != null ? interactor.Items.Name(items[i], loader.ItemTypes)
+                            : loader.ItemTypes != null ? loader.ItemTypes.Name(items[i]).ToLowerInvariant() : $"item {items[i]}";
+                string category = interactor?.Items.Get(items[i])?.Category;
+                if (!string.IsNullOrEmpty(category)) name += $"  ({category})";
                 Line((i == selected ? "> " : "") + name, i == selected ? Color.white : new Color(0.8f, 0.8f, 0.75f));
             }
-            Line("[ ] select   G drop   I close", Color.gray);
+            Line("[ ] select   X examine   G drop   I close", Color.gray);
         }
     }
 }

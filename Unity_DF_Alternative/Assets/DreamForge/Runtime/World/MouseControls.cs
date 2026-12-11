@@ -152,7 +152,15 @@ namespace DreamForge.World
 
         public Rect MenuRect() => frame != null && frame.Showing ? GameFrame.ToGui(MenuButton) : new Rect(Screen.width - 76, 6, 70, 24);
 
-        bool Busy => menuOpen || (party != null && party.SheetVisible && party.Selected >= 0);
+        bool Busy => menuOpen || (party != null && party.SheetVisible && party.Selected >= 0) || Interaction.DialogueBox.AnyOpen;
+
+        Interaction.Interactor interactor;
+        /// <summary>The NPC in talk reach under <paramref name="p"/> (Interaction.Interactor), or null.</summary>
+        WorldNpc TalkAt(Vector2 p)
+        {
+            if (interactor == null) interactor = GetComponent<Interaction.Interactor>();
+            return interactor != null && ViewRect().Contains(p) && PadAt(p) == Zone.None ? interactor.NpcUnderMouse(p) : null;
+        }
 
         // ---- input ----
 
@@ -166,6 +174,9 @@ namespace DreamForge.World
             if (slot >= 0) { party.OpenSheet(slot); return $"sheet {slot}"; }
             if (PadAt(p) == Zone.None && HandAt(p))
                 return loader.HandClick(RayAt(p)) ? "hand: done" : "hand: nothing";
+            // NOT FROM DATA: the talk cursor (RES0 58 frame 1) shows over an NPC in reach; a click talks to it.
+            var npc = TalkAt(p);
+            if (npc != null) return interactor.Talk(npc) ? "talk" : "talk: nothing to say";
             var z = PadAt(p);
             if (z == Zone.None) z = ZoneAt(p);
             if (z == Zone.None) return "nothing";
@@ -369,7 +380,7 @@ namespace DreamForge.World
             if (MenuRect().Contains(p) || PortraitAt(p) >= 0) return HandCursor;
             // OBSERVED in the original: over the view the cursor stays the pointer until the button is held;
             // then it shows the arrow of the zone being driven.
-            if (held == Zone.None) return PadAt(p) == Zone.None && HandAt(p) ? HandCursor : PointerCursor;
+            if (held == Zone.None) return PadAt(p) == Zone.None && HandAt(p) ? HandCursor : TalkAt(p) != null ? TalkCursor : PointerCursor;
             switch (held)
             {
                 case Zone.TurnLeft: return 3;

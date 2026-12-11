@@ -33,6 +33,9 @@ prophet.cd      = /games/data/prophet_cd
 
 # Optional: where your own upscaled textures are (see docs/hd-textures.md). Outside the repository.
 # menzo.hd = /games/menzo_hd
+
+# Optional: extracted items.json and dialogue.json (see docs/interaction.md). Outside the repository.
+# menzo.extracted = /games/data/menzo_extracted
 ```
 
 `install` is the folder that holds `CODE.2`; `cd` is the one that holds `RES9`.
