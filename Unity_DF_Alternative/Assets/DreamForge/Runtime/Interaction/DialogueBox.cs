@@ -18,7 +18,7 @@ namespace DreamForge.Interaction
     /// this only shows it and passes on the player's pick.
     ///
     /// NOT FROM DATA: the look and the controls are the engine's own; the original game's conversation screen
-    /// (portraits, its own font) isn't drawn yet.
+    /// (its own font) isn't drawn yet; a "portrait N" line shows RES1 face 720+N.
     ///
     /// To extend: the drawing is all in OnGUI. To show the speaker's portrait, draw it left of the text there;
     /// to play the line's voice ("speech" in dialogue.json), react in <see cref="Choose"/> when the node changes.
@@ -130,6 +130,10 @@ namespace DreamForge.Interaction
             string text = conversation.Line.Text;
             var view = mouse != null ? mouse.ViewRect() : new Rect(0, 0, Screen.width, Screen.height);
             float pad = 10, line = nameStyle.fontSize + 10, w = view.width - 2 * pad, iw = w - 2 * pad;
+            // a line spoken with "portrait N" shows that face at the left (a clean placeholder if it can't be drawn)
+            int face = FaceNumber(node.Speaker);
+            float ph = Mathf.Clamp(view.height * 0.22f, 80f, 160f), pw = ph * 0.6f;   // the original's pictures are 48 x 80
+            if (face >= 0) iw -= pw + pad;
             float textH = text.Length > 0 ? textStyle.CalcHeight(new GUIContent(text), iw) : 0;
             var labels = new List<string>();
             if (visible.Count == 0) labels.Add(node.End || !HasNext(node) ? "End   (Space)" : "Continue   (Space)");
@@ -142,6 +146,7 @@ namespace DreamForge.Interaction
             var heights = labels.ConvertAll(l => Mathf.Max(choiceStyle.fontSize + 14, choiceStyle.CalcHeight(new GUIContent(l), iw)));
             float h = pad + line + textH + pad + pad;
             foreach (var bh in heights) h += bh + 4;
+            if (face >= 0) h = Mathf.Max(h, ph + 2 * pad);
             h = Mathf.Min(h, view.height - 2 * pad);
             var box = new Rect(view.x + pad, view.yMax - pad - h, w, h);
 
@@ -151,6 +156,20 @@ namespace DreamForge.Interaction
             GUI.Box(box, GUIContent.none);
 
             float x = box.x + pad, y = box.y + pad;
+            if (face >= 0)
+            {
+                var pic = new Rect(x, y, pw, ph);
+                var tex = party != null ? party.Face(face) : null;
+                if (tex != null) GUI.DrawTexture(pic, tex);
+                else
+                {
+                    GUI.color = new Color(0.18f, 0.16f, 0.14f, 1f);
+                    GUI.DrawTexture(pic, Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                    GUI.Box(pic, "?", nameStyle);
+                }
+                x += pw + pad;
+            }
             string who = Title(conversation.Speaker);
             if (conversation.Dialogue.IsSample) who += "   [sample conversation]";
             GUI.Label(new Rect(x, y, iw, line), who, nameStyle);
@@ -163,6 +182,10 @@ namespace DreamForge.Interaction
                 y += heights[i] + 4;
             }
         }
+
+        /// <summary>N of a node speaker "portrait N", or -1.</summary>
+        static int FaceNumber(string speaker) =>
+            speaker != null && speaker.StartsWith("portrait ") && int.TryParse(speaker.Substring(9), out int n) ? n : -1;
 
         static bool HasNext(DialogueNode n)
         {

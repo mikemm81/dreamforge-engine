@@ -50,6 +50,20 @@ namespace DreamForge.World
         public bool SheetVisible { get => sheetVisible; set => sheetVisible = value; }
         public Texture2D Portrait(int slot) => slot >= 0 && slot < portraits.Length ? portraits[slot] : null;
 
+        readonly System.Collections.Generic.Dictionary<int, Texture2D> faces = new System.Collections.Generic.Dictionary<int, Texture2D>();
+
+        /// <summary>
+        /// The picture of face <paramref name="n"/> (a dialogue's "portrait N"): RES1 entry 720 + N, the same
+        /// pool the party portraits come from (the men's block). ASSUMED: that "portrait N" indexes this pool.
+        /// Null if RES1 isn't loaded or the entry doesn't decode. Cached; the panel owns the texture.
+        /// </summary>
+        public Texture2D Face(int n)
+        {
+            if (!faces.TryGetValue(n, out var t))
+                faces[n] = t = n < 0 ? null : MakePicture(CharacterText.PortraitEntry + n, $"dialogue face {n}");
+            return t;
+        }
+
         CharacterScreen screen;
 
         void Awake()
@@ -498,6 +512,7 @@ namespace DreamForge.World
         {
             foreach (var t in portraits) if (t != null && !HdArt.IsOverride(t)) Destroy(t);
             foreach (var t in icons.Values) if (t != null && !HdArt.IsOverride(t)) Destroy(t);
+            foreach (var t in faces.Values) if (t != null && !HdArt.IsOverride(t)) Destroy(t);
         }
     }
 }
