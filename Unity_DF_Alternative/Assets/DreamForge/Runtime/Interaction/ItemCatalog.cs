@@ -72,14 +72,16 @@ namespace DreamForge.Interaction
         public const string DescriptionsFile = "item_descriptions.jsonl";
 
         /// <summary>
-        /// Reads item_descriptions.jsonl (lines of {"source_name" or "item", "description", ...}) and attaches each
-        /// description to the item with that name. Optional: with no file, or for items not in it, nothing changes.
+        /// Reads item_descriptions.jsonl (lines of {"id", "source_name" or "item", "description", ...}) and attaches each
+        /// description to the item with that id, else (a line with no id, or an item with no line) to items of that name.
+        /// Optional: with no file, or for items not in it, nothing changes.
         /// </summary>
         void LoadDescriptions(string game)
         {
             string text = ExtractedData.ReadOptional(game, DescriptionsFile);
             if (text == null) return;
             var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var byItemId = new Dictionary<string, string>();
             foreach (string raw in text.Split('\n'))
             {
                 string line = raw.Trim();
@@ -90,13 +92,15 @@ namespace DreamForge.Interaction
                     string name = MiniJson.Str(o, "source_name") ?? MiniJson.Str(o, "item");
                     string d = MiniJson.Str(o, "description");
                     if (!string.IsNullOrEmpty(name) && !string.IsNullOrWhiteSpace(d)) byName[name.Trim()] = d.Trim();
+                    string id = MiniJson.Str(o, "id");
+                    if (!string.IsNullOrEmpty(id) && !string.IsNullOrWhiteSpace(d)) byItemId[id.Trim()] = d.Trim();
                 }
                 catch (FormatException e) { Debug.LogWarning($"[ITEMS] {DescriptionsFile}: skipped a bad line: {e.Message}"); }
             }
             int used = 0;
             foreach (var r in byId.Values)
-                if (r.Name != null && byName.TryGetValue(r.Name.Trim(), out string d)) { r.Written = d; used++; }
-            Debug.Log($"[ITEMS] {used} items got a written description ({byName.Count} names in {DescriptionsFile}; items sharing a name share one)");
+                if (byItemId.TryGetValue(r.Id, out string d) || (r.Name != null && byName.TryGetValue(r.Name.Trim(), out d))) { r.Written = d; used++; }
+            Debug.Log($"[ITEMS] {used} items got a written description ({byItemId.Count} ids, {byName.Count} names in {DescriptionsFile})");
         }
 
         /// <summary>Adds the entries of a parsed items.json (a list of objects). Entries without an "id" are skipped.</summary>
