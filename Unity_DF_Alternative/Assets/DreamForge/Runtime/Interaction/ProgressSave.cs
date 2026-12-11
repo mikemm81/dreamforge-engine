@@ -36,7 +36,7 @@ namespace DreamForge.Interaction
     ///               had never been on) it is the only record: a level file can't be made from scratch yet, because
     ///               its NPC and object state isn't decoded (docs/formats/saves.md).
     ///
-    /// GUESSED: the plot flags' bit order (flag n = bit n % 8 of byte n / 8). Older JSON-only files (versions 1-3)
+    /// Plot flags: flag n = bit n % 8 of byte n / 8 (checked in the game). Older JSON-only files (versions 1-3)
     /// are still read: their flags, backpacks and item changes are carried into the first save.
     ///
     /// To extend it to other state (doors, levers, NPC positions): find where the game's save keeps it, add a field

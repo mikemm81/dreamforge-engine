@@ -81,12 +81,22 @@ So **the floor list is the whole truth**. The game does not mark picked-up spawn
 
 Carried items are in the character records (see below): each slot holds an `OBJECTS.DAT` type, or −1. Taking the potion out of the second party member's backpack slot 4 turned that `s16` from 64 into −1 (`SAVE.DAT` offset 0x2F6D + 0x41C + 0x40 + 2 × 4). The item on the cursor is an `s16` type at state block + 0x2F37, the first 2 bytes of the "item on the cursor" field: −1 when empty, 64 while the potion was held.
 
-**Plot flags (bit order guessed).** The first 32 bytes of the state block hold 256 flag bits. The remake reads flag *n* as bit *n* mod 8 (lowest bit first) of byte *n* / 8; the other order is equally possible. The samples can't tell the two apart:
-- The shipped quick start has only byte 16 bit 0 set.
-- After the opening speech in the inn, byte 16 bits 0 and 1 are set.
-- The dialogue flags are 0–89, and none of them is set this early.
+#### Plot flags *(checked in the game)*
 
-A conversation that sets a known flag (the captain of the guards sets 0, the innkeeper's farewell 52), saved before and after, would settle it.
+The first 32 bytes of the state block hold 256 flag bits: flag *n* is bit *n* mod 8 of byte *n* / 8, **lowest bit first** (flag 21 = byte 2, mask 0x20). These are the same numbers the conversations test (`dialogue.json`'s `flag`).
+
+How it was checked:
+1. The innkeeper's conversation, at the start of the quick start, branches on flags 69, 52, 22 and 21 in turn.
+2. A copy of the quick start with only byte 2 mask 0x20 added was loaded in the sandboxed game, and the party talked to him. He said his flag-21 line: "Stay not a moment longer. I cannot give you your reward while the town yet suffers…".
+3. Read highest bit first, that bit would be flag 18, which his conversation doesn't test.
+4. Control: a copy with byte 8 mask 0x04 added (flag 69 if read highest bit first) gave the ordinary line of the "nothing set" path, so the game didn't see flag 69.
+5. With byte 8 mask 0x20 (flag 69, lowest bit first) the game behaved differently: the opening speech didn't play, and the innkeeper wasn't behind the bar.
+
+Other flags seen:
+- The shipped quick start has flag 128 set.
+- The opening speech in the inn sets flag 129.
+
+The conversations use flags 0–89; 128 and up are set by other things.
 
 Other bytes that changed in those steps *(unknown)*:
 - state block + 0x2EEC: 1 → 2 (item on the cursor) → 0 (dropped) → 2 (picked up)

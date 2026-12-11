@@ -52,8 +52,9 @@ namespace DreamForge.Formats
         public int CursorItem { get => S16(State(CursorItemAt)); set => SetS16(State(CursorItemAt), value); }
 
         /// <summary>
-        /// Plot flag <paramref name="flag"/> (0-255), the first 32 bytes of the state block. GUESSED bit order:
-        /// flag n is bit (n % 8) of byte n / 8, lowest bit first. Not yet checked against a conversation in the game.
+        /// Plot flag <paramref name="flag"/> (0-255), the first 32 bytes of the state block: flag n is bit
+        /// (n % 8) of byte n / 8, lowest bit first. Checked in the game with the innkeeper's test on flag 21
+        /// (docs/formats/saves.md, "Plot flags").
         /// </summary>
         public bool Flag(int flag) => flag >= 0 && flag < PlotFlagBytes * 8 && (Bytes[State(flag >> 3)] & (1 << (flag & 7))) != 0;
         public void SetFlag(int flag, bool on)

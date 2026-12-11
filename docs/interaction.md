@@ -107,14 +107,13 @@ The remake saves in the game's own save format, so a save can go from the DOS ga
   2. Loaded that folder in the DOS game (in DOSBox, on a copy of the game). It started at the remake's position, with the floor empty and the potion in Dulcineao's backpack.
   3. A save written by the remake's writer with a potion added on the floor also loaded. The game showed the potion and, when it quick-saved, wrote it back the same way.
 - **Restart:** a save made from SAVE01 (no level files) came back after restarting Play: slot 4 empty, the potion in the shared list. F9 deleted both files, and the next Play started from SAVE01 again.
-- **Plot flags:** flag 66 (set by conversation 12) was written to SAVE.DAT as byte 8 bit 2, by the guessed bit order. It was read back after restarting Play. The conversation's branch test on 66 was checked with the earlier JSON save: it takes n35 when clear and n30 when set.
+- **Plot flags:** flag 66 (set by conversation 12) was written to SAVE.DAT as byte 8 bit 2, which is the bit order checked in the game (see formats/saves.md). It was read back after restarting Play. The conversation's branch test on 66 was checked with the earlier JSON save: it takes n35 when clear and n30 when set.
 
 To save more state later (doors, levers, NPC positions), see the top comment of `ProgressSave.cs`.
 
 **Not done yet:**
 - **Level files for levels the save has never been on:** the NPC and object run-time records and the data after the notes aren't decoded, so the remake can't write a new LEVnnn.DAT. Item changes on such a level stay in the side file.
 - **The item on the cursor and the shared list:** the game's cursor item is passed through unchanged, and the remake's shared list isn't written to the game's save. An item left there doesn't reach the DOS game.
-- **Plot flag bit order:** guessed (lowest bit first). A conversation saved before and after in the DOS game would settle it.
 - **Item counts:** `has_item` checks whether one is carried, not how many. Tests on item 65535 ("party has 4 x GEM") never hold.
 - **Not read:** `speech` (the voice) and `dialogue_screen`.
 - **Variant tests on stats and sex:** the README lists alignment, sex and stats (17+ or below 10) as possible tests, but the extracted file only uses classes, races and `anyone`. Only those three are handled.
