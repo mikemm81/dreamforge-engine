@@ -26,7 +26,19 @@ namespace DreamForge.World
     /// </summary>
     public static class PartyItems
     {
+        /// <summary>Raised after any party member's item slots change (a move here or on the character screen),
+        /// so the saved progress can write the backpacks (Interaction.ProgressSave listens).</summary>
+        public static event System.Action Changed;
+        public static void RaiseChanged() => Changed?.Invoke();
+
         public static bool Move(SaveGame save, Inventory shared, ItemPlace from, ItemPlace to, out string error)
+        {
+            bool ok = MoveSlots(save, shared, from, to, out error);
+            if (ok) RaiseChanged();
+            return ok;
+        }
+
+        static bool MoveSlots(SaveGame save, Inventory shared, ItemPlace from, ItemPlace to, out string error)
         {
             error = null;
             if (save == null || shared == null) { error = "no party or no shared inventory"; return false; }

@@ -38,6 +38,8 @@ namespace DreamForge.World
         Texture2D white;
 
         public SaveGame Save => save;
+        /// <summary>Raised when a save has been read (the saved progress puts its backpacks back then).</summary>
+        public event Action<SaveGame> Loaded;
         public string SavePath { get; private set; }
         public string LoadError { get; private set; }
         public TextFile Text => text;
@@ -92,6 +94,7 @@ namespace DreamForge.World
                     selected = Array.FindIndex(save.Party, c => !c.IsEmpty);
                 Debug.Log($"[PARTY] {Path.GetFileName(Path.GetDirectoryName(savePath))}/SAVE.DAT '{save.Title}': " +
                           string.Join(", ", save.Party.Where(c => !c.IsEmpty).Select(Summary)));
+                Loaded?.Invoke(save);
                 return true;
             }
             catch (Exception ex)

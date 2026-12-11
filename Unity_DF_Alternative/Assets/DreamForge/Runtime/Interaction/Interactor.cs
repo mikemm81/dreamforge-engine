@@ -71,12 +71,30 @@ namespace DreamForge.Interaction
             log = GetComponent<OnScreenLog>();
             Items = ItemCatalog.Load(loader.Game);
             Dialogues = DialogueLibrary.Load(loader.Game);
-            // Saved progress: restore the carried items now, and fix up each level as it is first read
-            // (picked-up items removed, dropped ones put back). LevelLoader loads the first level after this.
+            // Saved progress: restore the shared inventory now, the party's item slots when the party's save is
+            // read, and each changed level's floor items as the level is read. LevelLoader reads the party and
+            // loads the first level after this.
             Progress = ProgressSave.Load(loader.Game);
             Progress.ApplyTo(loader.Inventory);
             Progress.LiveInventory = loader.Inventory;
             loader.LevelCreated += Progress.ApplyTo;
+            party = GetComponent<PartyPanel>();
+            if (party != null)
+            {
+                party.Loaded += Progress.ApplyTo;
+                if (party.Save != null) Progress.ApplyTo(party.Save);   // already read (not the usual order)
+            }
+            PartyItems.Changed += PartyItemsChanged;
+        }
+
+        PartyPanel party;
+
+        void PartyItemsChanged() => Progress?.InventoryChanged();
+
+        void OnDestroy()
+        {
+            PartyItems.Changed -= PartyItemsChanged;   // a static event: don't keep a destroyed Interactor
+            if (party != null && Progress != null) party.Loaded -= Progress.ApplyTo;
         }
 
         /// <summary>Forgets the saved plot flags and item changes and deletes the file (F9 in Play).</summary>
@@ -84,7 +102,7 @@ namespace DreamForge.Interaction
         public void ClearProgress()
         {
             Progress?.Clear();
-            Say("saved progress cleared (plot flags, items carried, picked up and dropped); restart Play for the original layout");
+            Say("saved progress cleared (plot flags, items, floor lists, backpacks); restart Play for the original layout");
         }
 
         void Update()

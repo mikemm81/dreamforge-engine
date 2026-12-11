@@ -21,6 +21,57 @@ Container capacities are in the program, not in the save. Level and position in 
 - **Checked against data.** Both M sample saves hold level 1, y 4.5 and x 6.5 or 6.088 (grid units, as in spawns), and angle 180. Those positions are in the middle of the inn.
 - **Angle *(likely)*.** The angle is taken as degrees, with the same convention as spawn facing (0 = towards y + 1, clockwise). 180 then faces the bar. Not checked in the game.
 
+### The save folder and the level files (`LEVnnn.DAT`)
+
+A save is a folder, `SAVEnn\`. `SAVE00` is the quick save (the S key), `SAVE01`–`SAVE10` are the ten slots of the Save and Load screens. Next to `SAVE.DAT` the game writes one `LEVnnn.DAT` per level the party has been on, with *nnn* the level number (`LEV001.DAT` = level 1, the inn).
+
+- **Observed.** A quick save made right after loading the shipped quick start held only `LEV001.DAT`. A quick save made later in a game that had been to level 0 held `LEV000.DAT` and `LEV001.DAT`. The shipped quick start (`SAVE01`) has no level file at all.
+- **Inferred.** A level without a file in the save is read from `LEVELS.DAT` as shipped; a level with one is read from the file instead. Not traced in the program.
+
+A `LEVnnn.DAT` is a whole level record in the layout of [levels.md](levels.md): the same prefix, header, cells and cell records, then the spawn lists, trigger lists, automap and notes. The prefix's seven section offsets are rewritten to fit. What changes from `LEVELS.DAT` *(checked against data)*:
+
+- The header is the same apart from one byte (0x81A: 0 → 1 in both files seen; meaning unknown, perhaps "visited").
+- The NPC, object and item sections are longer: each spawn is followed by its run-time state.
+- The automap is filled in, and 4–8 KB of unknown data follow the notes.
+
+#### Items on a level's floor *(checked against data and in the game)*
+
+The item section holds `n` items, where `n` is the item count in the header (`s16` at 0x80C), in two tables:
+
+1. `n` × 16 bytes: `s32 x`, `s32 y` (16.16 fixed point, grid units, the same position a spawn gives), then two `u32` that are memory addresses from the running game (the first steps by 0x24 from one item to the next, the second is the same for every item of a type). The addresses are of no use to a reader.
+2. `n` × 36 bytes: `u16` 0, `u16 cell` (= *y* × level width + *x*), `s16 type` (the `OBJECTS.DAT` item), then bytes that were 0 apart from `u16` 0x0114 at +18 in every item seen (meaning unknown).
+
+How the list changes, from five quick saves of the sandboxed game taken a step apart on level 1 (no spawned items there):
+
+| Step | Item list in `LEV001.DAT` |
+|---|---|
+| Baseline | 0 items, 9,110 bytes |
+| Potion of speed (type 64) taken from a backpack onto the cursor | unchanged |
+| Potion dropped on the floor | 1 item: type 64 at (6.6669, 3.6411), cell 45 (3 × 13 + 6); the file grows by 52 bytes |
+| Potion picked up again | 0 items: the entry is deleted and the file is the baseline size again |
+
+On level 0 of the other save, the 27 items are the 27 spawns of `LEVELS.DAT` in spawn order, with the same positions to the last bit.
+
+So **the floor list is the whole truth**. The game does not mark picked-up spawns; it deletes them from the list. A dropped item is added at the end, with its exact position. There is no stable id: an item's index changes when one before it is taken.
+
+#### Items carried *(checked in the game)*
+
+Carried items are in the character records (see below): each slot holds an `OBJECTS.DAT` type, or −1. Taking the potion out of the second party member's backpack slot 4 turned that `s16` from 64 into −1 (`SAVE.DAT` offset 0x2F6D + 0x41C + 0x40 + 2 × 4). The item on the cursor is an `s16` type at state block + 0x2F37, the first 2 bytes of the "item on the cursor" field: −1 when empty, 64 while the potion was held.
+
+Other bytes that changed in those steps *(unknown)*:
+- state block + 0x2EEC: 1 → 2 (item on the cursor) → 0 (dropped) → 2 (picked up)
+- state block + 0x2EF4: 0 → 1 while the potion lay on the floor
+- the clock words, every time
+
+#### How this was observed
+
+Black-box only:
+- The game folder was copied into a scratch folder. `game.gog` was mounted read-only from its own place.
+- DOSBox ran the copy, so every save was written to the copy. The original saves were never opened for writing.
+- Keys and mouse clicks were posted to the DOSBox window, and screenshots were taken of that window only.
+- The quick start (`SAVE01`) was loaded, then quick-saved with S after each step.
+- Each save folder was copied off and compared byte by byte with a small script. The user's own quick save (`cloud_saves/SAVE00`) was only read.
+
 ## *Stone Prophet*
 
 The same, with a state block of 0x36EC bytes, effect records of 0x10 + 0x2C, and 8 bytes of version text at the end.

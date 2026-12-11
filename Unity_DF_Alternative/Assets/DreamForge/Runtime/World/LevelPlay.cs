@@ -4,6 +4,7 @@
 // run time is INFERRED from the data (see the notes on each constant and method) and not traced in the game.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DreamForge.Formats;
 using UnityEngine;
 
@@ -61,12 +62,10 @@ namespace DreamForge.World
         /// <summary>Set by the loader: the item's sprite, hidden when taken.</summary>
         public GameObject Sprite;
         /// <summary>
-        /// Index of this item in the level's item spawn list (a stable key: the same every time the level is
-        /// read), or -1 for an item dropped by the player.
+        /// Index of this item in the level's item spawn list, or -1 for an item dropped by the player or put back
+        /// from saved progress. For messages only: the save keeps the floor list itself, not spawn indices.
         /// </summary>
         public int SpawnIndex = -1;
-        /// <summary>For a dropped item: its id in the saved progress (Interaction.ProgressSave), or -1.</summary>
-        public int DropId = -1;
     }
 
     /// <summary>An NPC at its spawn (drawn only; no behaviour yet).</summary>
@@ -343,22 +342,21 @@ namespace DreamForge.World
         public event Action<WorldItem> ItemDropped;
 
         /// <summary>
-        /// Puts an item back where a saved game says it lies (a drop from an earlier session), without touching
-        /// the inventory or raising events. Call it before the level is built so it gets its sprite then.
+        /// The items lying on the floor, in the order the game keeps them (docs/formats/saves.md, "Items on a
+        /// level's floor"): the spawns in spawn order, a picked-up item deleted, a dropped item added at the end.
+        /// Items carried by NPCs are not in it.
         /// </summary>
-        public WorldItem Place(int type, Vector2 gridPos, int dropId)
-        {
-            var it = new WorldItem { Type = type, Position = gridPos, DropId = dropId };
-            items.Add(it);
-            return it;
-        }
+        public IEnumerable<WorldItem> FloorItems => items.Where(it => !it.Taken);
 
-        /// <summary>Marks the spawned item with spawn index <paramref name="spawnIndex"/> as gone (saved as picked up). False if none.</summary>
-        public bool RemoveSpawned(int spawnIndex)
+        /// <summary>
+        /// Replaces the floor items with a saved list (type and grid position each), as a save's LEVnnn.DAT
+        /// replaces the level's spawns in the game. No inventory change, no events. Call it before the level is
+        /// built so the items get their sprites then.
+        /// </summary>
+        public void SetFloorItems(IEnumerable<(int type, Vector2 position)> saved)
         {
-            foreach (var it in items)
-                if (it.SpawnIndex == spawnIndex && !it.Taken) { it.Taken = true; return true; }
-            return false;
+            items.Clear();
+            foreach (var (type, position) in saved) items.Add(new WorldItem { Type = type, Position = position });
         }
 
         public string ItemName(int type) => itemTypes != null ? itemTypes.Name(type).ToLowerInvariant() : $"item {type}";

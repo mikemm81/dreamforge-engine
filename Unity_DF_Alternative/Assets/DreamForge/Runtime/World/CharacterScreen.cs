@@ -441,6 +441,7 @@ namespace DreamForge.World
             }
             owner.Items[from.Slot] = there;   // a swap when the place was taken
             c.Items[target] = item;
+            PartyItems.RaiseChanged();
             Debug.Log($"[CHARSCREEN] {t?.Name} from {Character.SlotNames[from.Slot]} of {owner.Name} to {Character.SlotNames[target]} of {c.Name}" +
                       (there >= 0 ? $" ({items?.Name(there)} back to {Character.SlotNames[from.Slot]})" : ""));
             return new DropResult { Moved = true, Slot = target };

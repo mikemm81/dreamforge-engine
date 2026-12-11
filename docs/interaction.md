@@ -16,7 +16,7 @@ The engine's interaction layer: look at what's in front, examine an item, pick i
 | 1–9, click | Pick a dialogue choice. |
 | Space, Enter | Continue (a line with no choices) or end. |
 | Esc | End the conversation. |
-| F9 | Clear the saved progress (plot flags and conversation items). The LevelWalk Interactor's context menu also has **Clear saved progress**. |
+| F9 | Clear the saved progress (plot flags, floor items, backpacks, shared list). The LevelWalk Interactor's context menu also has **Clear saved progress**. |
 
 While a conversation is open, walking, the mouse zones and the party keys (1–4) are paused.
 
@@ -77,36 +77,42 @@ A conversation starts at `start`, or at its first node. A choice's `next` names 
 
 ### Saved progress
 
-What the player changes is kept between Play sessions in the engine's own small file. It is not the game's save format.
+What the player changes is kept between Play sessions in the engine's own small file, not in the game's save format. Items are kept the way the game keeps them in its saves; see [formats/saves.md](formats/saves.md#items-on-a-levels-floor-checked-against-data-and-in-the-game).
 
 - **Plot flags.**
-- **The items carried** (the inventory list).
-- **Items picked up from each level.** Each is keyed by the level and its index in the level's item spawn list, which is the same every time the level is read.
-- **Items dropped,** with the level and position.
+- **Items on each level's floor.** For each level whose items changed, the file holds the level's whole floor list, as a save's `LEVnnn.DAT` does in the game. Each item has its type, its position in grid units (kept to 1/65536, like the game's 16.16 numbers) and its cell (y × width + x).
+  - The list keeps the game's order: the spawns, with a picked-up item deleted and a dropped one added at the end.
+  - When the level is read again, the list replaces its item spawns.
+- **The party's item slots.** All 21 slots of each party member, in the character record's layout: 12 backpack, 2 rings, 2 hands, body, head, neck, quiver and wrists. Each holds an item type, or −1 for empty. They're keyed by party slot and name, so a different save's party is left alone.
+- **The shared inventory list.** This is the engine's own: the game has no such list, only the item on the cursor and the backpacks.
 
 Details:
 - **Where:** `progress-<game>.json` in Unity's persistent data folder, never in the repository. On Windows that's `%USERPROFILE%\AppData\LocalLow\<company>\<product>\`; the `[PROGRESS]` console line at the start of Play shows the full path.
-- **When it's written:** as soon as anything in it changes (a flag, a pickup, a drop, a conversation item).
-- **When it's read:** when Play starts, which restores the inventory list. Each level, when it's first loaded in a session, has its picked-up items removed and its dropped items put back before it's built.
-- **Clearing:** F9 in Play, or **Clear saved progress** on the Interactor. Levels already loaded keep their state until Play restarts; after that, every level is back to its original layout and the inventory is empty.
-- **Not kept:** items moved into a character's backpack on the character sheet leave the inventory list, and backpacks aren't saved, so such an item is lost on restart.
-- **Older files:** version 1 files (flags and conversation items only) are still read.
+- **When it's written:** as soon as anything in it changes: a flag, a pickup, a drop, a conversation item, or an item moved between backpacks and the shared list or on the character screen.
+- **When it's read:** when Play starts, which restores the shared list. The party's slots go back when the party's save is read, and each changed level gets its floor list before it's built.
+- **Clearing:** F9 in Play, or **Clear saved progress** on the Interactor. Levels already loaded keep their state until Play restarts. After that, every level and backpack is back as the data has it, and the shared list is empty.
+- **Older files:** version 1 files (flags and conversation items) and version 2 files (picked-up spawn indices and a dropped list) are still read. A version 2 level is turned into a floor list when it loads.
+- **Not read or written:** the game's own `SAVE.DAT` and `LEVnnn.DAT`. The party is still read from SAVE01 as before.
 
 The file is plain JSON:
 
 ```
 {
-  "version": 2,
+  "version": 3,
   "game": "menzo",
-  "saved": "2026-12-10 19:26:52",
+  "saved": "2026-12-10 19:56:29",
   "plot_flags": [],
-  "inventory": [48],
-  "picked_up": [
-    {"level": 2, "spawn": 0},
-    {"level": 2, "spawn": 1}
+  "inventory": [48, 52],
+  "party": [
+    {"slot": 1, "name": "DULCINEAO", "items": [-1, 48, 234, 254, 64, 521, -1, -1, -1, -1, -1, -1, -1, -1, 440, -1, 200, 172, -1, -1, -1]},
+    {"slot": 2, "name": "ALDICOW", "items": [462, 302, 289, 285, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 434, 31, 190, 168, -1, -1, -1]}
   ],
-  "dropped": [
-    {"id": 1, "level": 2, "type": 413, "x": 4.5, "y": 4.5}
+  "levels": [
+    {"level": 2, "floor": [
+        {"type": 36, "x": 2.46875, "y": 6.40625, "cell": 56},
+        ...
+        {"type": 413, "x": 4.5, "y": 4.5, "cell": 40}
+    ]}
   ]
 }
 ```
@@ -119,12 +125,16 @@ To save more state later (doors, levers, NPC positions), see the top comment of 
   2. After a restart, the same conversation took the "flag set" branch (n65 → n30).
   3. After clearing and restarting, it went back to n35.
 - **Items, on level 2** (level 1 has no items lying on the floor):
-  1. Picked up the composite bow and the quiver, then dropped the quiver at another spot, (4.5, 4.5).
-  2. Restarted Play and loaded level 2. The bow was in the inventory and gone from its spawn point. The quiver lay at (4.5, 4.5), not at its spawn point and not in the inventory. 7 items lay in the level, where it started with 8.
-  3. Picking the dropped quiver up again removed its drop entry.
-  4. Cleared and restarted: the inventory was empty, and level 2 had its original 8 items, with the bow and quiver back at their spawn points.
+  1. Picked up the composite bow (48) and the quiver (413), then dropped the quiver at (4.5, 4.5). The file's floor list for level 2 went from the 8 spawns to 7 items, with the quiver last.
+  2. Moved Dulcineao's backpack slot 0 (item 52) into the shared list.
+  3. Restarted Play: the shared list was 48 and 52, and Dulcineao's slot 0 was empty. Level 2 had exactly the saved 7 items at the saved positions, each with its sprite.
+  4. Picking the quiver up again shortened the saved list to 6.
+  5. Cleared and restarted: the shared list was empty, slot 0 held 52 again, and level 2 had its 8 spawns.
+- **A version 2 file** (spawn 0 picked up, 48 dropped at (4.5, 4.5)) became a level 2 floor list with the bow taken out and 48 added at the end.
 
 **Not done yet:**
+- **Reading the game's own level files:** a save's `LEVnnn.DAT` floor list could be read the same way, but it isn't yet. The NPC and object sections next to it, and the unknown bytes after the notes, aren't mapped.
+- **The item on the cursor** isn't kept; the engine has the shared list instead.
 - **Plot flags in the game's own saves:** where the game keeps them isn't known, so they aren't read from or written to SAVE01 and the others.
 - **Item counts:** `has_item` checks whether one is carried, not how many. Tests on item 65535 ("party has 4 x GEM") never hold.
 - **Not read:** `speech` (the voice) and `dialogue_screen`.
@@ -147,7 +157,7 @@ All in `Runtime/Interaction/` unless noted. Each starts with a comment saying wh
 | Item handling | `ItemCatalog.cs` (items.json), `ItemExamineCard.cs` (the card) |
 | Inventory | `World/InventoryPanel.cs` (the list, now with names and categories from items.json, and X) and `Inventory` in `World/LevelPlay.cs` |
 | Dialogue data | `DialogueData.cs` (loading, matching, the conversation's rules), `DialogueWorld.cs` (plot flags and items) |
-| Saved progress | `ProgressSave.cs` (plot flags, inventory, picked-up and dropped items between sessions) |
+| Saved progress | `ProgressSave.cs` (plot flags, each changed level's floor items, the party's item slots and the shared list between sessions) |
 | Dialogue UI | `DialogueBox.cs` |
 | Shared | `MiniJson.cs` (a small JSON reader), `ExtractedData.cs` (finding the files) |
 
