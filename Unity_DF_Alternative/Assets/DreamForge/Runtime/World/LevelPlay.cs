@@ -60,6 +60,13 @@ namespace DreamForge.World
         public bool Taken;
         /// <summary>Set by the loader: the item's sprite, hidden when taken.</summary>
         public GameObject Sprite;
+        /// <summary>
+        /// Index of this item in the level's item spawn list (a stable key: the same every time the level is
+        /// read), or -1 for an item dropped by the player.
+        /// </summary>
+        public int SpawnIndex = -1;
+        /// <summary>For a dropped item: its id in the saved progress (Interaction.ProgressSave), or -1.</summary>
+        public int DropId = -1;
     }
 
     /// <summary>An NPC at its spawn (drawn only; no behaviour yet).</summary>
@@ -130,8 +137,10 @@ namespace DreamForge.World
             }
             foreach (var o in lv.ObjectSpawns ?? Array.Empty<Spawn>())
                 objects.Add(new WorldObject { Type = o.Type, Position = SpawnPosition(o), Facing = o.Facing });
-            foreach (var sp in lv.ItemSpawns ?? Array.Empty<Spawn>())
+            var itemSpawns = lv.ItemSpawns ?? Array.Empty<Spawn>();
+            for (int i = 0; i < itemSpawns.Length; i++)
             {
+                var sp = itemSpawns[i];
                 if (npcAt.TryGetValue((sp.X, sp.XFraction, sp.Y, sp.YFraction), out var holder))
                 {
                     holder.Carried.Add(sp.Type);
@@ -142,6 +151,7 @@ namespace DreamForge.World
                 {
                     Type = sp.Type,
                     Position = SpawnPosition(sp),
+                    SpawnIndex = i,
                 });
             }
             foreach (var r in lv.Records)
@@ -314,8 +324,8 @@ namespace DreamForge.World
 
         /// <summary>
         /// NOT FROM DATA: drops inventory entry <paramref name="index"/> so it lies at <paramref name="gridPos"/>
-        /// (grid units). A dropped item stays in this level only while it is loaded; levels are read afresh
-        /// on entry, as nothing about saved level state is implemented yet.
+        /// (grid units). It stays in the level for the Play session; Interaction.ProgressSave keeps it across
+        /// sessions (it listens to <see cref="ItemDropped"/>).
         /// </summary>
         public WorldItem Drop(int index, Vector2 gridPos)
         {
@@ -331,6 +341,25 @@ namespace DreamForge.World
 
         /// <summary>Raised when the player drops an item; the loader gives it a sprite.</summary>
         public event Action<WorldItem> ItemDropped;
+
+        /// <summary>
+        /// Puts an item back where a saved game says it lies (a drop from an earlier session), without touching
+        /// the inventory or raising events. Call it before the level is built so it gets its sprite then.
+        /// </summary>
+        public WorldItem Place(int type, Vector2 gridPos, int dropId)
+        {
+            var it = new WorldItem { Type = type, Position = gridPos, DropId = dropId };
+            items.Add(it);
+            return it;
+        }
+
+        /// <summary>Marks the spawned item with spawn index <paramref name="spawnIndex"/> as gone (saved as picked up). False if none.</summary>
+        public bool RemoveSpawned(int spawnIndex)
+        {
+            foreach (var it in items)
+                if (it.SpawnIndex == spawnIndex && !it.Taken) { it.Taken = true; return true; }
+            return false;
+        }
 
         public string ItemName(int type) => itemTypes != null ? itemTypes.Name(type).ToLowerInvariant() : $"item {type}";
 

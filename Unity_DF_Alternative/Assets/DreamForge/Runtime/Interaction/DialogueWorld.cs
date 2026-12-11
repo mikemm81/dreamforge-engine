@@ -85,7 +85,7 @@ namespace DreamForge.Interaction
         {
             if (item < 0) return;
             loader.Inventory.Add(item);
-            Progress.Gave(item);
+            Progress.InventoryChanged();
             Say($"received the {interactor.Items.Name(item, loader.ItemTypes)}");
         }
 
@@ -96,7 +96,7 @@ namespace DreamForge.Interaction
                 if (items[i] == item)
                 {
                     loader.Inventory.RemoveAt(i);
-                    Progress.Took(item);
+                    Progress.InventoryChanged();
                     Say($"handed over the {interactor.Items.Name(item, loader.ItemTypes)}");
                     return;
                 }

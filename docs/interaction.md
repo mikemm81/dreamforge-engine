@@ -77,32 +77,52 @@ A conversation starts at `start`, or at its first node. A choice's `next` names 
 
 ### Saved progress
 
-Plot flags, and the items conversations give or take, are kept between Play sessions in the engine's own small file. It is not the game's save format.
+What the player changes is kept between Play sessions in the engine's own small file. It is not the game's save format.
 
+- **Plot flags.**
+- **The items carried** (the inventory list).
+- **Items picked up from each level.** Each is keyed by the level and its index in the level's item spawn list, which is the same every time the level is read.
+- **Items dropped,** with the level and position.
+
+Details:
 - **Where:** `progress-<game>.json` in Unity's persistent data folder, never in the repository. On Windows that's `%USERPROFILE%\AppData\LocalLow\<company>\<product>\`; the `[PROGRESS]` console line at the start of Play shows the full path.
-- **When:** written as soon as a flag or conversation item changes, and read when Play starts. Saved items are put back into the inventory list.
-- **Clearing:** F9 in Play, or **Clear saved progress** on the Interactor. Items already in the list stay until Play restarts.
-- **What's kept:** only conversation changes. Items picked up from the floor aren't kept, because which items are gone from a level isn't saved either; keeping one without the other would duplicate items.
+- **When it's written:** as soon as anything in it changes (a flag, a pickup, a drop, a conversation item).
+- **When it's read:** when Play starts, which restores the inventory list. Each level, when it's first loaded in a session, has its picked-up items removed and its dropped items put back before it's built.
+- **Clearing:** F9 in Play, or **Clear saved progress** on the Interactor. Levels already loaded keep their state until Play restarts; after that, every level is back to its original layout and the inventory is empty.
+- **Not kept:** items moved into a character's backpack on the character sheet leave the inventory list, and backpacks aren't saved, so such an item is lost on restart.
+- **Older files:** version 1 files (flags and conversation items only) are still read.
 
 The file is plain JSON:
 
 ```
 {
-  "version": 1,
+  "version": 2,
   "game": "menzo",
-  "saved": "2026-12-10 19:11:43",
-  "plot_flags": [66],
-  "items_given": [112, 94, 96],
-  "items_taken": []
+  "saved": "2026-12-10 19:26:52",
+  "plot_flags": [],
+  "inventory": [48],
+  "picked_up": [
+    {"level": 2, "spawn": 0},
+    {"level": 2, "spawn": 1}
+  ],
+  "dropped": [
+    {"id": 1, "level": 2, "type": 413, "x": 4.5, "y": 4.5}
+  ]
 }
 ```
 
-To save more state later, see the top comment of `ProgressSave.cs`.
+To save more state later (doors, levers, NPC positions), see the top comment of `ProgressSave.cs`.
 
-**Checked (restart test):**
-1. Cleared the progress, then ran conversation 12 (the bazaar merchant). It took the "flag clear" branch (n65 → n35) and set flag 66. The file then held flag 66 and the three items given.
-2. Stopped and restarted Play. The file was read, the items were back in the list, and the same conversation took the "flag set" branch (n65 → n30).
-3. Cleared the progress. The file was gone, the conversation went back to n35, and a further restart found no saved progress.
+**Checked (restart tests):**
+- **Plot flags:**
+  1. Cleared the progress, then ran conversation 12 (the bazaar merchant). It took the "flag clear" branch (n65 → n35) and set flag 66.
+  2. After a restart, the same conversation took the "flag set" branch (n65 → n30).
+  3. After clearing and restarting, it went back to n35.
+- **Items, on level 2** (level 1 has no items lying on the floor):
+  1. Picked up the composite bow and the quiver, then dropped the quiver at another spot, (4.5, 4.5).
+  2. Restarted Play and loaded level 2. The bow was in the inventory and gone from its spawn point. The quiver lay at (4.5, 4.5), not at its spawn point and not in the inventory. 7 items lay in the level, where it started with 8.
+  3. Picking the dropped quiver up again removed its drop entry.
+  4. Cleared and restarted: the inventory was empty, and level 2 had its original 8 items, with the bow and quiver back at their spawn points.
 
 **Not done yet:**
 - **Plot flags in the game's own saves:** where the game keeps them isn't known, so they aren't read from or written to SAVE01 and the others.
@@ -127,7 +147,7 @@ All in `Runtime/Interaction/` unless noted. Each starts with a comment saying wh
 | Item handling | `ItemCatalog.cs` (items.json), `ItemExamineCard.cs` (the card) |
 | Inventory | `World/InventoryPanel.cs` (the list, now with names and categories from items.json, and X) and `Inventory` in `World/LevelPlay.cs` |
 | Dialogue data | `DialogueData.cs` (loading, matching, the conversation's rules), `DialogueWorld.cs` (plot flags and items) |
-| Saved progress | `ProgressSave.cs` (plot flags and conversation items between sessions) |
+| Saved progress | `ProgressSave.cs` (plot flags, inventory, picked-up and dropped items between sessions) |
 | Dialogue UI | `DialogueBox.cs` |
 | Shared | `MiniJson.cs` (a small JSON reader), `ExtractedData.cs` (finding the files) |
 

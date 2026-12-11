@@ -71,8 +71,12 @@ namespace DreamForge.Interaction
             log = GetComponent<OnScreenLog>();
             Items = ItemCatalog.Load(loader.Game);
             Dialogues = DialogueLibrary.Load(loader.Game);
+            // Saved progress: restore the carried items now, and fix up each level as it is first read
+            // (picked-up items removed, dropped ones put back). LevelLoader loads the first level after this.
             Progress = ProgressSave.Load(loader.Game);
-            Progress.ApplyTo(loader.Inventory);   // items conversations gave or took in earlier sessions
+            Progress.ApplyTo(loader.Inventory);
+            Progress.LiveInventory = loader.Inventory;
+            loader.LevelCreated += Progress.ApplyTo;
         }
 
         /// <summary>Forgets the saved plot flags and item changes and deletes the file (F9 in Play).</summary>
@@ -80,7 +84,7 @@ namespace DreamForge.Interaction
         public void ClearProgress()
         {
             Progress?.Clear();
-            Say("saved progress cleared (plot flags and conversation items); items already in the list stay until Play restarts");
+            Say("saved progress cleared (plot flags, items carried, picked up and dropped); restart Play for the original layout");
         }
 
         void Update()

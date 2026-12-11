@@ -459,6 +459,12 @@ namespace DreamForge.World
         /// <summary>Forgets every visited level's state, so each is read afresh on its next visit.</summary>
         public void ForgetVisitedLevels() => visited.Clear();
 
+        /// <summary>
+        /// Raised when a level's play state is made fresh (the first visit this Play session), before it is
+        /// built: listeners may change it (Interaction.ProgressSave removes picked-up items and places dropped ones).
+        /// </summary>
+        public event Action<int, LevelPlay> LevelCreated;
+
         public bool LoadLevel(int number, Vector2Int? cell, float yaw)
         {
             Level next;
@@ -497,6 +503,7 @@ namespace DreamForge.World
                 play.WallChanged += _ => wallsChanged = true;
                 play.ItemDropped += it => ItemSprite(it);
                 visited[number] = play;
+                LevelCreated?.Invoke(number, play);   // saved progress puts back picked-up and dropped items
             }
             pendingExit = null;
             Build();
