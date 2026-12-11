@@ -441,6 +441,38 @@ namespace DreamForge.Formats
             return 2 * hp;
         }
 
+        // ---- mapped cells (docs/formats/saves.md, "The automap") ----
+
+        /// <summary>Bit in a cell's second byte: the cell is on the game's automap screen (seen in the game).</summary>
+        public const byte MappedBit = 0x04;
+
+        int Height => BitConverter.ToInt16(Bytes, Header(3));
+        int CellByte1(int x, int y) => Header(HeaderSize) + 2 * (y * Width + x) + 1;
+
+        /// <summary>The cells marked as mapped (shown on the automap).</summary>
+        public HashSet<(int x, int y)> MappedCells()
+        {
+            var set = new HashSet<(int, int)>();
+            int w = Width, h = Height;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if ((Bytes[CellByte1(x, y)] & MappedBit) != 0) set.Add((x, y));
+            return set;
+        }
+
+        /// <summary>Marks cells as mapped (never unmarks); cells off the level are ignored. Returns how many were new.</summary>
+        public int SetMapped(IEnumerable<(int x, int y)> cells)
+        {
+            int w = Width, h = Height, added = 0;
+            foreach (var (x, y) in cells)
+            {
+                if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                int o = CellByte1(x, y);
+                if ((Bytes[o] & MappedBit) == 0) { Bytes[o] |= MappedBit; added++; }
+            }
+            return added;
+        }
+
         // ---- doors (docs/formats/saves.md, "Cell records") ----
 
         public const int CellRecordSize = 16, DoorKind = 1, DoorPositionAt = 6, ExitKind = 8;

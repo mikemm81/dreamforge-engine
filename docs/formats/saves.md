@@ -183,6 +183,31 @@ An `s16` count, then all positions, then all records:
 
 On level 0, all 133 objects of the user's quick save are exactly as these rules give from the spawns.
 
+#### The automap *(seen in the game)*
+
+What the game's automap screen shows comes from the cells, not from the automap section:
+- **Cell bit 0x0400** (second byte, mask 0x04): the cell is mapped. The game sets it on every cell it has shown the party and keeps it.
+- **Cell bit 0x0040** (first byte, mask 0x40): seen in the current frame, as [levels.md](levels.md) says. Many cells saved with it have it cleared again in the next save.
+
+How it was checked, on level 4 (outdoors) in the sandboxed game, from one quick save:
+- **Unchanged (control):** the map showed the area the party had seen.
+- **Every automap byte set back to 0x80, cell bits kept:** the same map.
+- **Every 0x0400 bit cleared, automap bytes kept:** only the party's current view was on the map.
+- **Bits written by the remake:** with the bits cleared, the remake marked a strip of cells it had walked through (x 39–51, y 20–22) and its own cell. The game's map showed that strip, apart from the party's view.
+
+The automap section's bytes *(partly unknown)*: 0x80 for a cell the game hasn't recorded yet, otherwise a value that depends on the cell's wall type and where it is:
+- **Open cells:** 0x2E on the outdoor levels 0 and 4, 0x2F on levels 1 and 18.
+- **Walls:** mostly 0x01, sometimes 0x02, 0x03 or 0x04. One wall type can get 0x01 and 0x03 on the same level, so it may record which faces were seen *(guessed)*.
+- **Wall type 63:** 0x2E on level 4 for all its cells, seen or not.
+
+The game fills these bytes in itself, and the map doesn't need them. The remake passes them through and leaves them at 0x80 in files it builds.
+
+The remake (`LevelSave.MappedCells`, `LevelSave.SetMapped`, `ProgressSave`):
+- **Bits it sets:** 0x0400 on every cell the party has stood in and on that cell's eight neighbours. It never clears one.
+- **Why that's an approximation:** the game maps everything in view. The remake has no view model, and the game extends the map itself once it runs the save.
+- **Level files:** a level the party has been on now gets a level file, as the game writes one for every level it has been on.
+- **Reading:** the remake doesn't read the bits back, because it has no map screen. Loading a save keeps them.
+
 #### A level the game hasn't saved *(checked in the game)*
 
 `LevelSave.FromLevel` builds the file the game would write for a level straight after reading it from `LEVELS.DAT`. It sets out the parts in sequence, because the `LEVELS.DAT` prefix can't be trusted:

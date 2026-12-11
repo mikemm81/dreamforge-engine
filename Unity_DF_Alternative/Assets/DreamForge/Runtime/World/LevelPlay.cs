@@ -220,8 +220,12 @@ namespace DreamForge.World
         /// on each side of most doors, each toggling the door: one opens it on the way in, the other closes it
         /// behind you. An exit on an open cell is taken on stepping onto it.
         /// </summary>
+        /// <summary>Cells the party has stood in this visit (saved progress marks them and their neighbours as mapped).</summary>
+        public readonly HashSet<Vector2Int> Visited = new HashSet<Vector2Int>();
+
         public void EnterCell(Vector2Int c)
         {
+            Visited.Add(c);
             foreach (var r in At(c))
             {
                 if (r.Kind == RecordKind.FloorTrigger && r.Enabled && r.Trigger >= 0)

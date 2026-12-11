@@ -101,6 +101,29 @@ namespace DreamForge.Interaction
             }
             return all;
         }
+
+        /// <summary>
+        /// Cells to mark as mapped, by level: every cell the party has stood in this session, with its eight
+        /// neighbours. An APPROXIMATION: the game marks everything in view (seen in the game), and the remake has
+        /// no view model for that; the game extends the map itself once it runs the save.
+        /// </summary>
+        Dictionary<int, List<(int x, int y)>> MappedCells((int level, Vector2 position, float yaw)? where)
+        {
+            var all = new Dictionary<int, List<(int, int)>>();
+            foreach (var kv in plays)
+            {
+                var stood = new HashSet<Vector2Int>(kv.Value.Visited);
+                if (where.HasValue && where.Value.level == kv.Key)
+                    stood.Add(new Vector2Int(Mathf.FloorToInt(where.Value.position.x), Mathf.FloorToInt(where.Value.position.y)));
+                if (stood.Count == 0) continue;
+                var cells = new HashSet<(int, int)>();
+                foreach (var c in stood)
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++) cells.Add((c.x + dx, c.y + dy));
+                all[kv.Key] = cells.ToList();
+            }
+            return all;
+        }
         readonly List<PartySlots> oldParty = new List<PartySlots>();
         readonly HashSet<(int level, int spawn)> oldPickedUp = new HashSet<(int, int)>();
         readonly List<(int level, FloorItem item)> oldDropped = new List<(int, FloorItem)>();
@@ -321,10 +344,13 @@ namespace DreamForge.Interaction
             if (Base == null) return Levels.Keys.ToList();
             var doorStates = DoorStates();
             var killed = KilledNpcs();
-            // a changed level (items, a door that isn't closed, a kill) the base save has no file for gets the file
-            // the game would have written on arrival
+            var where = LivePosition?.Invoke();
+            var mapped = MappedCells(where);
+            // a level that changed or that the party has been on (items, a door that isn't closed, a kill, cells
+            // walked) and the base save has no file for gets the file the game would have written on arrival, as the
+            // game writes one for every level it has been on
             var changed = Levels.Keys.Concat(doorStates.Where(kv => kv.Value.Values.Any(open => open)).Select(kv => kv.Key))
-                                     .Concat(killed.Keys).Distinct();
+                                     .Concat(killed.Keys).Concat(mapped.Keys).Distinct();
             foreach (int l in changed)
                 if (!Base.Levels.ContainsKey(l))
                     try { var fresh = FreshLevel?.Invoke(l); if (fresh != null) Base.Levels[l] = fresh; }
@@ -337,7 +363,6 @@ namespace DreamForge.Interaction
                 for (int m = 0; m < SaveGame.PartySize; m++)
                     if (!LiveParty.Party[m].IsEmpty)
                         for (int k = 0; k < Character.ItemSlots; k++) s.SetPartyItem(m, k, LiveParty.Party[m].Items[k]);
-            var where = LivePosition?.Invoke();
             if (where.HasValue)
             {
                 s.Level = where.Value.level;
@@ -370,6 +395,9 @@ namespace DreamForge.Interaction
                     foreach (int i in kv.Value)
                         if (i < stored.Count && !stored[i].Dead) file.SetNpcDead(i);
                 }
+            // mapped cells: only ever added, so the game's own map is kept
+            foreach (var kv in mapped)
+                if (Base.Levels.TryGetValue(kv.Key, out var file)) file.SetMapped(kv.Value);
             try
             {
                 Base.Write(SaveFolderPath);

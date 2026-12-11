@@ -73,6 +73,7 @@ Two bytes per cell, row by row: cell (x, y) starts at byte 2 × (y × width + x)
 |---|---|---|
 | 0 | 0x3F | wall type, 0 = open |
 | 0 | 0x40 | seen this frame (run time) |
+| 1 | 0x04 | mapped: shown on the automap (saved levels; see [saves.md](saves.md#the-automap-seen-in-the-game)) |
 | 0 | 0x80 | has a blocking record |
 | 1 | 0x08 | M: wall that vanishes while you stand in it |
 | 1 | 0x20 | P: hazard |
