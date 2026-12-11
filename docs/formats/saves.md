@@ -30,9 +30,12 @@ A save is a folder, `SAVEnn\`. `SAVE00` is the quick save (the S key), `SAVE01`�
 
 A `LEVnnn.DAT` is a whole level record in the layout of [levels.md](levels.md): the same prefix, header, cells and cell records, then the spawn lists, trigger lists, automap and notes. The prefix's seven section offsets are rewritten to fit. What changes from `LEVELS.DAT` *(checked against data)*:
 
-- The header is the same apart from one byte (0x81A: 0 → 1 in both files seen; meaning unknown, perhaps "visited").
-- The NPC, object and item sections are longer: each spawn is followed by its run-time state.
-- The automap is filled in, and 4–8 KB of unknown data follow the notes.
+- The header is the same apart from one byte (0x81A: 0 → 1 in every file seen; meaning unknown, perhaps "saved").
+- Cells the party has seen get bits 0x0040 (and most of them 0x0400) set.
+- The cell records gain a second set of column lists (below).
+- The NPC, object and item spawns become live records (below).
+- The trigger lists are unchanged.
+- The automap section keeps its size: the `s16` width and height, one byte per cell (0x80 for a cell not seen yet, where `LEVELS.DAT` has 0xFF), then the notes. Nothing follows the notes. An earlier note here about 4–8 KB after them was a misreading of the section offsets.
 
 #### Items on a level's floor *(checked against data and in the game)*
 
@@ -76,6 +79,82 @@ How the list changes, from five quick saves of the sandboxed game taken a step a
 On level 0 of the other save, the 27 items are the 27 spawns of `LEVELS.DAT` in spawn order, with the same positions to the last bit.
 
 So **the floor list is the whole truth**. The game does not mark picked-up spawns; it deletes them from the list. A dropped item is added at the end, with its exact position. There is no stable id: an item's index changes when one before it is taken.
+
+#### Cell records *(checked against data)*
+
+First come the `LEVELS.DAT` column lists (for each column, `s16 n` then `n` × 16-byte records). Then a byte (0 in every file seen; levels.md calls it "moving doors"), then a second set of *width* column lists in the same form. An untouched level has *width* empty lists there (2 × width zero bytes).
+
+What moves between them:
+- On level 0 of the user's quick save, four kind-1 records (`01 01 00 00 x y 08 …`) were missing from their columns. They were found in the second set, under the same columns, unchanged.
+- Kind-1 records are probably one-shot triggers the party has used *(likely)*.
+- A door record (kind 8) that has been used gets 0x04 in its second byte (4 doors seen).
+
+#### NPCs *(checked against data and in the game)*
+
+All positions, then all records, with no count (the header's NPC count is used):
+
+1. `n` × 16 bytes:
+   - `s32 x`, `s32 y` (16.16, grid units)
+   - address of the NPC's record: 0x002084D0 + 0x2E × *index*
+   - address of its `NPCS.DAT` record (0x58 bytes): 0x0005DAF4 + 0x58 × *type*
+
+   Both addresses hold for all 27 NPCs seen, on two levels.
+2. `n` × 0x2E bytes:
+
+| Offset | Type | Field |
+|---|---|---|
+| +0 | `u16` | angle in degrees: (360 − 45 × spawn facing) mod 360 for an NPC that hasn't moved (facings 0–4 and 6 seen) |
+| +2 | `u16` | cell: *y* × width + *x* |
+| +4 | `s16` | type (`NPCS.DAT`) |
+| +6 | `u16` | animation frame *(likely)*: 0–6, changes from save to save |
+| +8 | `u16` | a running tick count *(likely)*: grows between saves, near-equal for NPCs of one level |
+| +14 | `u32` | flags: starts as the type's "flags given to new NPCs" (`NPCS.DAT` 0x48) |
+| +18 | `u16` | 0xD4 for every NPC (a height? *unknown*) |
+| +36, +38 | `s16` ×2 | 0 in fresh levels; +38 held even numbers 4–26 on most drow fighters of level 0, and −5 and −6 on the two that were walking *(unknown)* |
+| +40 | 6 bytes | 0xFF ×6 |
+
+Bits seen in the flags' top byte:
+- **0x20:** drow fighter.
+- **0x40:** walking human.
+- **0x08:** innkeeper and captain.
+- **0x10:** a drow fighter that was walking.
+- **0x02:** set by the game when it loads the level, from the plot state *(likely)*:
+  - The innkeeper had it when flag 69 was set, and he wasn't behind the bar.
+  - All drow fighters on level 0 got it when the party walked there from the quick start.
+
+#### Objects *(checked against data and in the game)*
+
+An `s16` count, then all positions, then all records:
+
+1. `n` × 16 bytes:
+   - `s32 x`, `s32 y` (16.16, grid units)
+   - address of the object's record: 0x00204588 + 0x24 × *index*
+   - address of its `INIT` object type (10 bytes): 0x000681EC + 10 × *type*
+2. `n` × 0x24 bytes:
+
+| Offset | Type | Field |
+|---|---|---|
+| +0, +2, +4 | `u16` ×3 | angle (as for NPCs), cell, type |
+| +12 | `u16` | 0x10 on level 1's two type-2 objects, 0 on everything else; types 0, 1 and 2 have identical `INIT` records *(unknown)* |
+| +18 | `u16` | height: 0xD4 less the `INIT` stacking heights (+7) of the objects listed **before** it at exactly the same spot. All 8 stacked objects on level 1 fit (for example, an object on a type-1 object, stacking height 76, has 0xD4 − 76 = 0x88) |
+| +32 | `u16` | 0x40, or 0 for types whose `INIT` height offset (+8) is 0. The 20 types with offset 191 haven't been seen |
+
+On level 0, all 133 objects of the user's quick save are exactly as these rules give from the spawns.
+
+#### A level the game hasn't saved *(checked in the game)*
+
+`LevelSave.FromLevel` builds the file the game would write for a level straight after reading it from `LEVELS.DAT`. It sets out the parts in sequence, because the `LEVELS.DAT` prefix can't be trusted:
+- header (0x81A set to 1) and cells unchanged
+- cell records with the empty second set
+- NPCs, objects and items as above from the spawns, with frame, tick count and the +36/+38 words at 0
+- triggers unchanged
+- automap all unseen
+
+The checks:
+- **Against data.** It builds all 56 levels of M. For level 1 and level 0 it gives the size of every section of the game's own files. The items and triggers are identical, and so are level 0's objects. Every other difference is run-time state: seen bits, the automap, used records and doors, frames and tick counts, NPCs that walked, and level 1's +12. The check is `SaveFolderChecks.FreshLevel`.
+- **In the game.** A copy of the quick start (no level files) was given a built `LEV000.DAT` with one helm (type 163) added to its floor at (30.5, 15.6). The party stood at the inn door. Walking out took it to level 0 at (30.5, 14.5), and the helm lay ahead. The game's next quick save had a `LEV000.DAT` whose cell records, objects, items (with the helm) and triggers were byte-identical to the built file. The header and automap differed only where the party had looked, and the NPCs only in frames, tick counts and the 0x02 flag bit above.
+
+The remake now uses this when it saves a level whose items changed and the save it started from has no file for that level (`ProgressSave`, through `LevelLoader.FreshSavedLevel`). Checked in Play: an item taken from level 0 of a remake save based on the shipped quick start gave a `LEV000.DAT` one item short (29,900 bytes). That file wasn't loaded in the game itself; the hand-built one above was.
 
 #### Items carried *(checked in the game)*
 

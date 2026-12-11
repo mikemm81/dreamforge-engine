@@ -196,6 +196,172 @@ namespace DreamForge.Formats
             Bytes = b;
         }
 
+        // A fresh saved level (docs/formats/saves.md, "A level the game hasn't saved"). Observed values:
+        public const int SpawnSize = 11, TriggerBytes = 50 * 26;
+        public const int NpcRecordSize = 0x2E, ObjectRecordSize = 0x24;
+        public const uint NpcRecordAddressBase = 0x002084D0, NpcTypeAddressBase = 0x0005DAF4;
+        public const uint ObjectRecordAddressBase = 0x00204588, ObjectTypeAddressBase = 0x000681EC;
+        /// <summary>Header s16 that is 0 in LEVELS.DAT and 1 in every saved level seen.</summary>
+        public const int SavedMarkAt = 0x81A;
+        /// <summary>Automap byte of a cell not seen yet, in a saved level (LEVELS.DAT has 0xFF).</summary>
+        public const byte AutomapUnseen = 0x80;
+        const int NpcHeight = 0xD4, ObjectHeight = 0xD4, ObjectOnFloorFlagAt = 32, ObjectOnFloorFlag = 0x40;
+        const int NpcFlagsAt = 14, NpcTargetsAt = 40, NpcTargetsLength = 6;
+
+        /// <summary>
+        /// Builds the file the game would write for level <paramref name="number"/> straight after loading it from
+        /// LEVELS.DAT (M only): <paramref name="raw"/> is the level's LEVELS.DAT entry, prefix included. Spawns become
+        /// live NPCs, objects and items; nothing is marked as seen. Run-time fields the game fills in later
+        /// (animation frames, timers, the NPCs' wandering counters) are left at 0, as the game itself has them in
+        /// some of its saves. <paramref name="npcTypes"/> gives each NPC its starting flags and
+        /// <paramref name="objectTypes"/> the stacking heights; both may be null (flags 0, nothing stacks).
+        /// </summary>
+        public static LevelSave FromLevel(int number, byte[] raw, NpcTypes npcTypes, IReadOnlyList<ObjectType> objectTypes)
+        {
+            int h0 = PrefixSize;
+            if (raw.Length < h0 + HeaderSize) throw new InvalidDataException($"level {number}: {raw.Length} bytes is too short");
+            int w = BitConverter.ToInt16(raw, h0 + WidthAt), h = BitConverter.ToInt16(raw, h0 + 3);
+            int nNpc = BitConverter.ToInt16(raw, h0 + NpcCountAt), nItem = BitConverter.ToInt16(raw, h0 + ItemCountAt), nObj = BitConverter.ToInt16(raw, h0 + ObjectCountAt);
+            if (w <= 0 || h <= 0 || nNpc < 0 || nItem < 0 || nObj < 0) throw new InvalidDataException($"level {number}: bad size or counts");
+
+            // the parts in sequence (docs/formats/levels.md; the prefix's offsets aren't trusted)
+            int cols = h0 + HeaderSize + w * h * 2, p = cols;
+            for (int x = 0; x < w; x++) p += 2 + 16 * Need16(raw, p, number);
+            int colsEnd = p, npcAt = p, objAt = npcAt + SpawnSize * nNpc, itemAt = objAt + SpawnSize * nObj;
+            int trigAt = itemAt + SpawnSize * nItem, autoAt = trigAt + TriggerBytes, notesAt = autoAt + 4 + w * h;
+            if (notesAt + 4 > raw.Length) throw new InvalidDataException($"level {number}: ends before the automap notes");
+            int notesEnd = notesAt + 4 + BitConverter.ToInt32(raw, notesAt);
+            if (notesEnd != raw.Length) throw new InvalidDataException($"level {number}: {raw.Length - notesEnd} bytes after the automap notes");
+
+            var o = new MemoryStream();
+            o.Write(new byte[PrefixSize], 0, PrefixSize);
+            var offsets = new int[Sections];
+            // header and cells, with the saved mark
+            offsets[HeaderSection] = (int)o.Length;
+            var head = new byte[cols - h0];
+            Array.Copy(raw, h0, head, 0, head.Length);
+            Put16(head, SavedMarkAt, 1);
+            o.Write(head, 0, head.Length);
+            // cell records: the columns, the moving-doors byte (0), then a second set of w empty column lists
+            offsets[RecordsSection] = (int)o.Length;
+            o.Write(raw, cols, colsEnd - cols);
+            o.Write(new byte[1 + 2 * w], 0, 1 + 2 * w);
+            // NPCs: positions, then records
+            offsets[NpcSection] = (int)o.Length;
+            var spawn = ReadSpawns(raw, npcAt, nNpc);
+            var pos = new byte[16 * nNpc];
+            var rec = new byte[NpcRecordSize * nNpc];
+            for (int i = 0; i < nNpc; i++)
+            {
+                var s = spawn[i];
+                PutPosition(pos, 16 * i, s, NpcRecordAddressBase + (uint)(NpcRecordSize * i), NpcTypeAddressBase + (uint)(NpcTypes.RecordSize * s.Type));
+                int r = NpcRecordSize * i;
+                PutRecordStart(rec, r, s, w);
+                Put32(rec, r + NpcFlagsAt, (int)(npcTypes?[s.Type]?.Flags ?? 0));
+                Put16(rec, r + UnknownWordAt, NpcHeight);
+                for (int k = 0; k < NpcTargetsLength; k++) rec[r + NpcTargetsAt + k] = 0xFF;
+            }
+            o.Write(pos, 0, pos.Length);
+            o.Write(rec, 0, rec.Length);
+            // objects: u16 count, positions, records
+            offsets[ObjectSection] = (int)o.Length;
+            spawn = ReadSpawns(raw, objAt, nObj);
+            pos = new byte[2 + 16 * nObj];
+            rec = new byte[ObjectRecordSize * nObj];
+            Put16(pos, 0, nObj);
+            for (int i = 0; i < nObj; i++)
+            {
+                var s = spawn[i];
+                PutPosition(pos, 2 + 16 * i, s, ObjectRecordAddressBase + (uint)(ObjectRecordSize * i), ObjectTypeAddressBase + (uint)(10 * s.Type));
+                int r = ObjectRecordSize * i;
+                PutRecordStart(rec, r, s, w);
+                // standing on objects listed before it at exactly the same spot lowers its height by their stacking heights
+                int z = ObjectHeight;
+                for (int k = 0; k < i; k++)
+                    if (spawn[k].X == s.X && spawn[k].Y == s.Y) z -= Stack(objectTypes, spawn[k].Type);
+                Put16(rec, r + UnknownWordAt, z);
+                var ot = objectTypes != null && s.Type >= 0 && s.Type < objectTypes.Count ? objectTypes[s.Type] : null;
+                if (ot == null || ot.HeightOffset != 0) Put16(rec, r + ObjectOnFloorFlagAt, ObjectOnFloorFlag);
+            }
+            o.Write(pos, 0, pos.Length);
+            o.Write(rec, 0, rec.Length);
+            // items: positions, then records (the same values as SetFloorItems gives a new item)
+            offsets[ItemSection] = (int)o.Length;
+            spawn = ReadSpawns(raw, itemAt, nItem);
+            pos = new byte[ItemPositionSize * nItem];
+            rec = new byte[ItemRecordSize * nItem];
+            for (int i = 0; i < nItem; i++)
+            {
+                var s = spawn[i];
+                PutPosition(pos, ItemPositionSize * i, s, RecordAddressBase + (uint)(ItemRecordSize * i), TypeAddressBase + (uint)(TypeRecordSize * s.Type));
+                int r = ItemRecordSize * i;
+                Put16(rec, r + 2, (s.Y >> 16) * w + (s.X >> 16));
+                Put16(rec, r + 4, s.Type);
+                Put16(rec, r + UnknownWordAt, UnknownWord);
+            }
+            o.Write(pos, 0, pos.Length);
+            o.Write(rec, 0, rec.Length);
+            // triggers as they are
+            offsets[TriggerSection] = (int)o.Length;
+            o.Write(raw, trigAt, TriggerBytes);
+            // automap: size, every cell unseen, the notes as they are
+            offsets[AutomapSection] = (int)o.Length;
+            o.Write(raw, autoAt, 4);
+            var map = new byte[w * h];
+            for (int i = 0; i < map.Length; i++) map[i] = AutomapUnseen;
+            o.Write(map, 0, map.Length);
+            o.Write(raw, notesAt, notesEnd - notesAt);
+
+            var b = o.ToArray();
+            for (int i = 0; i < Sections; i++) Put32(b, 1 + 4 * i, offsets[i]);
+            return new LevelSave(number, b);
+        }
+
+        struct Spawn { public int Type, X, Y, Facing; }
+
+        static Spawn[] ReadSpawns(byte[] raw, int at, int n)
+        {
+            var s = new Spawn[n];
+            for (int i = 0; i < n; i++)
+            {
+                int o = at + SpawnSize * i;
+                s[i] = new Spawn
+                {
+                    Type = BitConverter.ToInt16(raw, o),
+                    X = BitConverter.ToInt16(raw, o + 2) << 16 | BitConverter.ToUInt16(raw, o + 4),
+                    Y = BitConverter.ToInt16(raw, o + 6) << 16 | BitConverter.ToUInt16(raw, o + 8),
+                    Facing = raw[o + 10],
+                };
+            }
+            return s;
+        }
+
+        static void PutPosition(byte[] b, int o, Spawn s, uint recordAddress, uint typeAddress)
+        {
+            Put32(b, o, s.X);
+            Put32(b, o + 4, s.Y);
+            Put32(b, o + 8, (int)recordAddress);
+            Put32(b, o + 12, (int)typeAddress);
+        }
+
+        /// <summary>Angle in degrees from the spawn's facing (0-7, eighths counted the other way), cell, type.</summary>
+        static void PutRecordStart(byte[] b, int o, Spawn s, int w)
+        {
+            Put16(b, o, (360 - 45 * (s.Facing & 7)) % 360);
+            Put16(b, o + 2, (s.Y >> 16) * w + (s.X >> 16));
+            Put16(b, o + 4, s.Type);
+        }
+
+        static int Stack(IReadOnlyList<ObjectType> types, int t) => types != null && t >= 0 && t < types.Count ? types[t].StackHeight : 0;
+
+        static int Need16(byte[] raw, int at, int number)
+        {
+            if (at + 2 > raw.Length) throw new InvalidDataException($"level {number}: cell records run past the end");
+            int n = BitConverter.ToInt16(raw, at);
+            if (n < 0) throw new InvalidDataException($"level {number}: negative cell record count");
+            return n;
+        }
+
         static void Put32(byte[] b, int o, int v) { b[o] = (byte)v; b[o + 1] = (byte)(v >> 8); b[o + 2] = (byte)(v >> 16); b[o + 3] = (byte)(v >> 24); }
         static void Put16(byte[] b, int o, int v) { b[o] = (byte)v; b[o + 1] = (byte)(v >> 8); }
     }

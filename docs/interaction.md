@@ -112,7 +112,7 @@ The remake saves in the game's own save format, so a save can go from the DOS ga
 To save more state later (doors, levers, NPC positions), see the top comment of `ProgressSave.cs`.
 
 **Not done yet:**
-- **Level files for levels the save has never been on:** the NPC and object run-time records and the data after the notes aren't decoded, so the remake can't write a new LEVnnn.DAT. Item changes on such a level stay in the side file.
+- **Level files for levels the save has never been on:** built from LEVELS.DAT when the remake saves such a level (formats/saves.md, "A level the game hasn't saved"). Only the items are carried over from the remake; NPCs and objects are written as freshly spawned, and nothing is marked as seen on the automap.
 - **The item on the cursor and the shared list:** the game's cursor item is passed through unchanged, and the remake's shared list isn't written to the game's save. An item left there doesn't reach the DOS game.
 - **Item counts:** `has_item` checks whether one is carried, not how many. Tests on item 65535 ("party has 4 x GEM") never hold.
 - **Not read:** `speech` (the voice) and `dialogue_screen`.

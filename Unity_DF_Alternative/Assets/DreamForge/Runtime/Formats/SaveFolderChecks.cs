@@ -5,6 +5,8 @@
 //   ReplayStep     for two saves of the same level taken a step apart (an item dropped or picked up), put the
 //                  second one's floor list into the first one's level file and compare the parts that items
 //                  touch (prefix, header, item section, and everything after it).
+//   FreshLevel     build a level file from LEVELS.DAT (LevelSave.FromLevel) and compare it, section by section,
+//                  with a file the game wrote for the same level; lists where they differ.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -73,6 +75,34 @@ namespace DreamForge.Formats
                 r.Append($"{name} {(diff == 0 ? "identical" : $"{diff} bytes DIFFERENT (first at 0x{first:X})")}; ");
             }
             r.Append('\n');
+            return r.ToString();
+        }
+
+        static readonly string[] SectionNames = { "header and cells", "cell records", "NPCs", "objects", "items", "triggers", "automap" };
+
+        /// <summary>
+        /// Compares LevelSave.FromLevel for <paramref name="number"/> with <paramref name="gameFile"/>. <paramref name="ok"/>
+        /// is true when the section sizes match; the report lists the bytes that differ in each section.
+        /// </summary>
+        public static string FreshLevel(string levelsDat, string npcsDat, string init, int number, string gameFile, out bool ok)
+        {
+            var r = new StringBuilder();
+            var fresh = LevelSave.FromLevel(number, LevelsFile.Open(levelsDat).ReadRaw(number), NpcTypes.Open(npcsDat), GameInit.Open(init).ObjectTypes);
+            var game = new LevelSave(number, File.ReadAllBytes(gameFile));
+            ok = fresh.Bytes.Length == game.Bytes.Length;
+            r.Append($"level {number}: built {fresh.Bytes.Length} bytes, game {game.Bytes.Length}\n");
+            for (int s = 0; s < LevelSave.Sections; s++)
+            {
+                int a = fresh.Offset(s), b = game.Offset(s);
+                int ae = s + 1 < LevelSave.Sections ? fresh.Offset(s + 1) : fresh.Bytes.Length;
+                int be = s + 1 < LevelSave.Sections ? game.Offset(s + 1) : game.Bytes.Length;
+                if (ae - a != be - b) { ok = false; r.Append($"  {SectionNames[s]}: {ae - a} bytes, game {be - b}\n"); continue; }
+                var diff = new List<int>();
+                for (int k = 0; k < ae - a; k++) if (fresh.Bytes[a + k] != game.Bytes[b + k]) diff.Add(k);
+                r.Append($"  {SectionNames[s]}: {ae - a} bytes, {diff.Count} differ");
+                if (diff.Count > 0) r.Append(" at " + string.Join(" ", diff.Take(16).Select(k => $"0x{k:X}")) + (diff.Count > 16 ? " ..." : ""));
+                r.Append('\n');
+            }
             return r.ToString();
         }
     }

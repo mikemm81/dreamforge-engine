@@ -165,4 +165,6 @@ The same order, with these differences (M):
 - the cell records come in two sets of per-column lists, with a byte (moving doors) between them;
 - live NPCs, objects and items replace the spawns. Each kind is stored as all its 16-byte positions, then all its state records: 0x2E bytes per NPC, 0x24 per object or item. A `u16` count precedes the objects.
 
+The fields of the M records, and how to build a saved level from `LEVELS.DAT`, are in [saves.md](saves.md#npcs-checked-against-data-and-in-the-game).
+
 State records in P are 0x32 and 0x2C bytes. In S a live NPC, object, item or effect is one 0x16-byte record.

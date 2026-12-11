@@ -80,6 +80,7 @@ namespace DreamForge.Interaction
             Progress.ApplyTo(loader.Inventory);
             Progress.LiveInventory = loader.Inventory;
             Progress.LivePosition = PartyPosition;
+            Progress.FreshLevel = loader.FreshSavedLevel;
             loader.LevelCreated += Progress.ApplyTo;
             party = GetComponent<PartyPanel>();
             if (party != null)

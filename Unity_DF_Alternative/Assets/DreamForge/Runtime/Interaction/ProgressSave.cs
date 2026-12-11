@@ -91,6 +91,8 @@ namespace DreamForge.Interaction
         public SaveGame LiveParty { get; private set; }
         /// <summary>Where the party is now: level, grid position, yaw in degrees (set by the Interactor).</summary>
         public Func<(int level, Vector2 position, float yaw)?> LivePosition { get; set; }
+        /// <summary>Builds a level file from LEVELS.DAT for a changed level the base save has none for (LevelLoader.FreshSavedLevel).</summary>
+        public Func<int, LevelSave> FreshLevel { get; set; }
 
         public ProgressSave(string game, string folder = null)
         {
@@ -263,11 +265,17 @@ namespace DreamForge.Interaction
         }
 
         /// <summary>Changes the base save's known fields to the game's state and writes it as the remake's save
-        /// folder. Returns the changed levels that have no level file in the save (kept in the side file only).</summary>
+        /// folder. A changed level with no level file in the base gets one built from LEVELS.DAT. Returns the changed levels
+        /// still without one (kept in the side file only).</summary>
         List<int> WriteSaveFolder()
         {
-            var missing = Levels.Keys.Where(l => Base == null || !Base.Levels.ContainsKey(l)).ToList();
-            if (Base == null) return missing;
+            if (Base == null) return Levels.Keys.ToList();
+            // a changed level the base save has no file for gets the file the game would have written on arrival
+            foreach (int l in Levels.Keys)
+                if (!Base.Levels.ContainsKey(l))
+                    try { var fresh = FreshLevel?.Invoke(l); if (fresh != null) Base.Levels[l] = fresh; }
+                    catch (InvalidDataException e) { Debug.LogWarning($"[PROGRESS] level {l}: no level file built: {e.Message}"); }
+            var missing = Levels.Keys.Where(l => !Base.Levels.ContainsKey(l)).ToList();
             var s = Base.Save;
             if (!BaseIsOwn && !s.Title.StartsWith(Title, StringComparison.Ordinal)) s.Title = Title;
             for (int f = 0; f < SaveDat.PlotFlagBytes * 8; f++) s.SetFlag(f, Flags.Contains(f));

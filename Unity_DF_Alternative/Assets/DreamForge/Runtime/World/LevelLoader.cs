@@ -367,6 +367,13 @@ namespace DreamForge.World
         public ItemTypes ItemTypes => itemTypes;
         /// <summary>NPCS.DAT (names, shapes, sizes), or null before it is read.</summary>
         public NpcTypes NpcTypes => npcTypes;
+        /// <summary>
+        /// The level file the original game would write for level <paramref name="number"/> straight after loading it
+        /// from LEVELS.DAT (LevelSave.FromLevel), or null if LEVELS.DAT isn't open. Without NPCS.DAT or INIT the NPCs'
+        /// starting flags and the objects' stacking are left out.
+        /// </summary>
+        public LevelSave FreshSavedLevel(int number) =>
+            levelsFile == null || number < 0 || number >= levelsFile.Count ? null : LevelSave.FromLevel(number, levelsFile.ReadRaw(number), npcTypes, init?.ObjectTypes);
         /// <summary>Game key in data-path.txt ("menzo").</summary>
         public string Game => game;
         /// <summary>The inspector's local data folder, or empty for data-path.txt.</summary>
