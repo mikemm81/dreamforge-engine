@@ -38,8 +38,25 @@ A `LEVnnn.DAT` is a whole level record in the layout of [levels.md](levels.md): 
 
 The item section holds `n` items, where `n` is the item count in the header (`s16` at 0x80C), in two tables:
 
-1. `n` × 16 bytes: `s32 x`, `s32 y` (16.16 fixed point, grid units, the same position a spawn gives), then two `u32` that are memory addresses from the running game (the first steps by 0x24 from one item to the next, the second is the same for every item of a type). The addresses are of no use to a reader.
+1. `n` × 16 bytes: `s32 x`, `s32 y` (16.16 fixed point, grid units, the same position a spawn gives), then two `u32` that are memory addresses from the running game *(likely)*:
+   - **The address of the item's 36-byte record:** 0x00201B58 + 0x24 × *index*.
+   - **The address of its type's `OBJECTS.DAT` record (0x41 bytes):** 0x0005FD05 + 0x41 × *type*.
+
+   Both formulas hold for every item in both saves that have items, across six types. Whether the game reads them back or sets them again on loading isn't known, so a writer should store them as the formulas give.
 2. `n` × 36 bytes: `u16` 0, `u16 cell` (= *y* × level width + *x*), `s16 type` (the `OBJECTS.DAT` item), then bytes that were 0 apart from `u16` 0x0114 at +18 in every item seen (meaning unknown).
+
+**Writing a floor list *(checked against the game's own bytes)*.** To change the list:
+1. Set the item count in the header.
+2. Write the two tables: items that are still there keep their bytes; a new one gets the fields above.
+3. Add the change in size to the prefix offsets of the trigger and automap sections.
+
+Nothing else in the file depends on the items. Replaying the potion steps this way gives exactly the game's next file in the prefix, the header and everything from the item section on:
+- baseline + drop gives the "dropped" file
+- "dropped" − pickup gives the "picked up" file
+
+The NPC and object sections change between any two saves by themselves (run-time state), so they were left out of that comparison.
+
+**Round trip.** `Runtime/Formats/SaveFolder.cs` keeps each file as its bytes and changes only known fields in place. Reading and writing back every save folder on hand gave identical bytes for every file: the shipped quick start, a quick save from level 0, and five step saves. The check is `SaveFolderChecks.RoundTrip`.
 
 How the list changes, from five quick saves of the sandboxed game taken a step apart on level 1 (no spawned items there):
 
@@ -57,6 +74,13 @@ So **the floor list is the whole truth**. The game does not mark picked-up spawn
 #### Items carried *(checked in the game)*
 
 Carried items are in the character records (see below): each slot holds an `OBJECTS.DAT` type, or −1. Taking the potion out of the second party member's backpack slot 4 turned that `s16` from 64 into −1 (`SAVE.DAT` offset 0x2F6D + 0x41C + 0x40 + 2 × 4). The item on the cursor is an `s16` type at state block + 0x2F37, the first 2 bytes of the "item on the cursor" field: −1 when empty, 64 while the potion was held.
+
+**Plot flags (bit order guessed).** The first 32 bytes of the state block hold 256 flag bits. The remake reads flag *n* as bit *n* mod 8 (lowest bit first) of byte *n* / 8; the other order is equally possible. The samples can't tell the two apart:
+- The shipped quick start has only byte 16 bit 0 set.
+- After the opening speech in the inn, byte 16 bits 0 and 1 are set.
+- The dialogue flags are 0–89, and none of them is set this early.
+
+A conversation that sets a known flag (the captain of the guards sets 0, the innkeeper's farewell 52), saved before and after, would settle it.
 
 Other bytes that changed in those steps *(unknown)*:
 - state block + 0x2EEC: 1 → 2 (item on the cursor) → 0 (dropped) → 2 (picked up)
